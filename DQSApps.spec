@@ -19,6 +19,7 @@ hiddenimports += ["uuid", "pdfplumber", "openpyxl.styles"]
 for pkg in ("webview", "clr_loader", "pythonnet",             # the window (Edge WebView2)
             "pypdfium2", "pypdfium2_raw",
             "rapidocr_onnxruntime",                       # OCR for pictures: models + config
+            "pillow_heif", "pillow_jxl",                  # HEIC and JPEG XL pictures
             "winrt"):                                     # Windows' own OCR
     d, b, h = collect_all(pkg)
     datas += d

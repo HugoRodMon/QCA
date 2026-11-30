@@ -213,7 +213,7 @@ def self_check():
     problems = []
     for name in ("apps.price_extractor", "apps.image_editor", "apps.fruit_counter", "apps.remarks", "cv2", "numpy", "webview", "clr",
                  "webview.platforms.edgechromium", "cryptography.fernet", "pdfplumber", "openpyxl.styles", "uuid",
-                 "winrt.windows.media.ocr", "rapidocr_onnxruntime"):
+                 "winrt.windows.media.ocr", "rapidocr_onnxruntime", "pillow_heif", "pillow_jxl"):
         try:
             __import__(name)
         except Exception as e:

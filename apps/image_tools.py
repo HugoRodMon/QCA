@@ -1,6 +1,6 @@
 """The edits of the Image Editor, without any window: same recipe for one preview or a whole batch."""
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from PIL import Image, ImageEnhance, ImageOps
@@ -14,6 +14,8 @@ RESOLUTIONS = {"Keep": None, "3840 x 2160 (4K)": (3840, 2160), "1920 x 1080 (Ful
                "800 x 600": (800, 600), "1080 x 1080": (1080, 1080), "640 x 480": (640, 480)}
 ANCHORS = {"Center": (0.5, 0.5), "Top": (0.5, 0), "Bottom": (0.5, 1), "Left": (0, 0.5), "Right": (1, 0.5)}
 FORMATS = {"Same as original": None, "JPG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+# "Same as original" keeps these; any other format (HEIC, JFIF, JXL...) is saved as JPG (PNG if it has transparency)
+KEEP_FORMATS = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
 FIT_MODES = ("Cut to fill", "Fit inside", "Stretch")
 
 
@@ -23,7 +25,7 @@ class Recipe:
     flip_h: bool = False
     flip_v: bool = False
     ratio: object = None          # width / height, or None
-    anchor: str = "Center"        # which part stays when cutting
+    anchor: object = "Center"     # which part stays when cutting: a name, or (x, y) from 0 to 1 (moved by hand)
     size: object = None           # (width, height), or None
     fit: str = "Cut to fill"      # how a picture goes into `size`
     brightness: float = 1.0       # 1 = no change
@@ -32,10 +34,17 @@ class Recipe:
     sharpness: float = 1.0
 
 
+def anchor_xy(anchor):
+    """(x, y) from 0 to 1: 0 keeps the left / top, 1 the right / bottom."""
+    if isinstance(anchor, (tuple, list)):
+        return tuple(min(1.0, max(0.0, float(v))) for v in anchor[:2])
+    return ANCHORS.get(anchor, ANCHORS["Center"])
+
+
 def cut_to_ratio(img, ratio, anchor="Center"):
     """Cut the picture to a width/height ratio, keeping as much of it as possible."""
     w, h = img.size
-    ax, ay = ANCHORS[anchor]
+    ax, ay = anchor_xy(anchor)
     if w / h > ratio:
         new_w = max(1, round(h * ratio))
         left = round((w - new_w) * ax)
@@ -84,8 +93,7 @@ def _to_size(img, size, fit, anchor):
         canvas = Image.new(img.mode, size, _white(img))
         canvas.paste(inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2))
         return canvas
-    ax, ay = ANCHORS[anchor]
-    return ImageOps.fit(img, size, resample, centering=(ax, ay))
+    return ImageOps.fit(img, size, resample, centering=anchor_xy(anchor))
 
 
 def result_size(size, recipe):
@@ -101,6 +109,20 @@ def result_size(size, recipe):
     if recipe.ratio:
         w, h = (max(1, round(h * recipe.ratio)), h) if w / h > recipe.ratio else (w, max(1, round(w / recipe.ratio)))
     return recipe.size or (w, h)
+
+
+def cut_room(size, recipe):
+    """How much is cut away, as (x, y) parts of what stays: 0.5 = half as much again is outside the cut.
+    Lets the preview turn a drag into a new position. Both cuts (shape and size) use the same position."""
+    w, h = result_size(size, replace(recipe, ratio=None, size=None))
+    kept_w, kept_h = w, h
+    for ratio in (recipe.ratio, recipe.size[0] / recipe.size[1] if recipe.size and recipe.fit == "Cut to fill" else None):
+        if ratio:
+            if kept_w / kept_h > ratio:
+                kept_w = kept_h * ratio
+            else:
+                kept_h = kept_w / ratio
+    return max(0.0, (w - kept_w) / kept_w), max(0.0, (h - kept_h) / kept_h)
 
 
 def output_path(source, out_dir, suffix, extension):
@@ -127,8 +149,9 @@ def save(img, path, quality=92):
     img.save(path, **options)
 
 
-def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, quality=92, progress=None):
-    """Edit every file. One bad picture doesn't stop the rest. Returns (saved paths, [(file, error)])."""
+def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, quality=92, progress=None, positions=None):
+    """Edit every file. One bad picture doesn't stop the rest. Returns (saved paths, [(file, error)]).
+    positions: {file: (x, y)} for the pictures whose cut was moved by hand."""
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     saved, failed = [], []
     for i, f in enumerate(files):
@@ -136,8 +159,9 @@ def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, qual
             progress(i, len(files), Path(f).name)
         try:
             with Image.open(f) as img:
-                result = apply(img, recipe)
-                target = output_path(f, out_dir, suffix, extension)
+                position = (positions or {}).get(str(f))
+                result = apply(img, replace(recipe, anchor=position) if position else recipe)
+                target = output_path(f, out_dir, suffix, extension or _same_format(f, result))
                 save(result, target, quality)
             saved.append(target)
         except Exception as e:
@@ -145,3 +169,11 @@ def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, qual
     if progress:
         progress(len(files), len(files), "")
     return saved, failed
+
+
+def _same_format(source, img):
+    """'Same as original' for a format that isn't saved as such (HEIC, JFIF, JXL...): JPG, or PNG to keep transparency."""
+    ext = Path(source).suffix.lower()
+    if ext in KEEP_FORMATS:
+        return ext
+    return ".png" if img.mode in ("RGBA", "LA", "PA") else ".jpg"

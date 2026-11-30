@@ -5,7 +5,26 @@ import json
 import os
 from pathlib import Path
 
-IMAGE_TYPES = (".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff")
+# phone and web formats too (HEIC, JFIF, JXL, AVIF...): they open like any other picture
+IMAGE_TYPES = (".jpg", ".jpeg", ".jpe", ".jfif", ".pjpeg", ".pjp", ".png", ".apng", ".webp", ".bmp", ".dib", ".tif", ".tiff",
+               ".gif", ".heic", ".heif", ".hif", ".avif", ".jxl", ".jp2", ".j2k", ".jpf", ".jpx", ".ico", ".tga", ".psd",
+               ".qoi", ".pcx", ".ppm", ".pgm", ".pbm")
+
+
+def _register_formats():
+    """Teach Pillow HEIC/HEIF (iPhone pictures) and JPEG XL. Without the plugins those pictures just can't open."""
+    try:
+        import pillow_heif
+        pillow_heif.register_heif_opener()
+    except Exception:
+        pass
+    try:
+        import pillow_jxl  # noqa: F401  (registers itself)
+    except Exception:
+        pass
+
+
+_register_formats()
 
 # settings live in %APPDATA%: next to the code would be a temporary folder inside the .exe
 SETTINGS = Path(os.environ.get("APPDATA", Path.home())) / "PriceExtractor" / "settings.json"

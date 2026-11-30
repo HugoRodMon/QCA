@@ -24,8 +24,10 @@ def make_recipe(d):
     if d.get("resolution") == "Custom":
         w, h = int(_number(d.get("custom_w"))), int(_number(d.get("custom_h")))
         size = (w, h) if w > 0 and h > 0 else None
+    position = d.get("position")             # the selected picture's cut, moved by hand
+    anchor = tuple(position) if isinstance(position, (list, tuple)) and len(position) == 2 else d.get("anchor") or "Center"
     return T.Recipe(angle=_number(d.get("angle")), flip_h=bool(d.get("flip_h")), flip_v=bool(d.get("flip_v")),
-                    ratio=T.RATIOS.get(d.get("ratio")), anchor=d.get("anchor") or "Center", size=size,
+                    ratio=T.RATIOS.get(d.get("ratio")), anchor=anchor, size=size,
                     fit=d.get("fit") or T.FIT_MODES[0], brightness=_number(d.get("brightness"), 100) / 100,
                     contrast=_number(d.get("contrast"), 100) / 100, saturation=_number(d.get("saturation"), 100) / 100,
                     sharpness=_number(d.get("sharpness"), 100) / 100)
@@ -89,13 +91,15 @@ class Api:
                 return {"error": f"Can't open this picture: {e}"}
             recipe = make_recipe(recipe)
             final = T.result_size(self._size, recipe)
+            room = T.cut_room(self._size, recipe)
             if recipe.size and max(recipe.size) > 1000:      # only the shape matters for a preview: keep it fast
                 scale = 1000 / max(recipe.size)
                 recipe = replace(recipe, size=(max(1, round(recipe.size[0] * scale)), max(1, round(recipe.size[1] * scale))))
             try:
                 result = self._source.copy() if original else T.apply(self._source, recipe)
                 result.thumbnail((max(int(width), 50), max(int(height), 50)))
-                return {"url": data_url(result), "original": self._size, "result": final}
+                return {"url": data_url(result), "original": self._size, "result": final,
+                        "room": room, "anchor": T.anchor_xy(recipe.anchor)}
             except Exception as e:
                 return {"error": f"Can't apply these edits: {e}"}
 
@@ -105,16 +109,24 @@ class Api:
     def open_out(self, folder):
         return self._host.open_folder(folder)
 
-    def save(self, paths, out, recipe, suffix, format_name, quality):
+    def save(self, paths, out, recipe, suffix, format_name, quality, positions=None):
         remember("images_output", out)
-        args = (paths, Path(out), make_recipe(recipe), suffix, T.FORMATS.get(format_name), int(quality))
+        positions = {p: tuple(xy) for p, xy in (positions or {}).items() if isinstance(xy, (list, tuple)) and len(xy) == 2}
+        args = (paths, Path(out), make_recipe(recipe), suffix, T.FORMATS.get(format_name), int(quality), positions)
         threading.Thread(target=self._work, args=args, daemon=True).start()
 
-    def _work(self, paths, out, recipe, suffix, extension, quality):
+    def convert(self, paths, out, format_name, quality):
+        """Only a new format: no edits, same name (phone pictures are still turned the way they were taken)."""
+        remember("images_output", out)
+        args = (paths, Path(out), T.Recipe(), "", T.FORMATS.get(format_name) or ".jpg", int(quality), None)
+        threading.Thread(target=self._work, args=args, daemon=True).start()
+
+    def _work(self, paths, out, recipe, suffix, extension, quality, positions):
         emit = self._host.emit
         try:
             saved, failed = T.process_batch(paths, out, recipe, suffix, extension, quality,
-                                            lambda i, n, name: emit("image.progress", {"i": i, "n": n, "name": name}))
+                                            lambda i, n, name: emit("image.progress", {"i": i, "n": n, "name": name}),
+                                            positions)
             emit("image.done", {"saved": len(saved), "folder": str(out), "failed": [{"name": n, "error": e} for n, e in failed]})
         except Exception as e:
             emit("image.error", f"The pictures could not be saved: {e}. Try another output folder.")

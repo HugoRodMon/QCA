@@ -332,3 +332,7 @@ body.dragging .files-card { border-color: var(--accent); }
   field-sizing: content; min-width: 60px; max-width: 240px; outline: none; cursor: text; user-select: text; }
 .rm-fact-edit:hover { border-color: var(--border-field); }
 .rm-fact-edit:focus { border-color: var(--accent); background: var(--sidebar-bg); }
+
+.ie-preview img.ie-movable { cursor: grab; touch-action: none; user-select: none; }
+.ie-preview img.ie-dragging { cursor: grabbing; }
+.ie-moved { color: var(--accent); }

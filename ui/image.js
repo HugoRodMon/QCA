@@ -5,6 +5,8 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
   const S = {
     files: [], selected: null, original: false, recipe: { ...DEFAULTS }, format: 'Same as original', quality: 92, suffix: '_edited', out: '',
     options: null, saving: false, progress: { i: 0, n: 0, name: '' }, message: null, sizes: '',
+    positions: {},          // path -> [x, y]: the cut of that picture, moved by hand in the preview
+    room: [0, 0], anchor: [0.5, 0.5],     // of the selected picture: how much is cut away, and where the cut is
   };
 
   el.innerHTML = `<div class="tool">
@@ -17,6 +19,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     <div class="ie-center">
       <div class="ie-top">
         <div class="segment"><div class="on" data-a="edited">Edited</div><div data-a="original">Original</div></div>
+        <div class="muted small" id="ie-pos"></div>
         <div class="muted small mono" id="ie-sizes" style="white-space:nowrap"></div>
       </div>
       <div class="ie-preview" id="ie-preview"><div class="dim" id="ie-empty">Add pictures to see the preview here.</div><img alt="" hidden></div>
@@ -26,7 +29,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
   </div>`;
   const listEl = el.querySelector('#ie-list'), footerEl = el.querySelector('#ie-footer'), bottomEl = el.querySelector('#ie-bottom');
   const sizesEl = el.querySelector('#ie-sizes'), previewEl = el.querySelector('#ie-preview'), imgEl = previewEl.querySelector('img'), emptyEl = el.querySelector('#ie-empty');
-  const inspector = el.querySelector('#ie-inspector');
+  const inspector = el.querySelector('#ie-inspector'), posEl = el.querySelector('#ie-pos');
 
   // ---------------------------------------------------------------- inspector (built once, so sliders keep working while being dragged)
   const option = (value, on) => `<option value="${esc(value)}"${on ? ' selected' : ''}>${esc(value)}</option>`;
@@ -85,7 +88,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     const top = listEl.scrollTop;
     listEl.innerHTML = S.files.map((f, i) => `<div class="list-row${f.path === S.selected ? ' on' : ''}" data-pick="${i}" title="${esc(f.path)}">
       ${f.thumb ? `<img class="thumb" width="44" height="33" src="${f.thumb}" alt="">` : '<div class="thumb" style="width:44px;height:33px"></div>'}
-      <div class="list-text"><div class="small ellipsis">${esc(f.name)}</div><div class="mono muted" style="font-size:11px">${f.error ? 'can\'t open' : f.w ? `${f.w} × ${f.h}` : ''}</div></div>
+      <div class="list-text"><div class="small ellipsis">${esc(f.name)}</div><div class="mono muted" style="font-size:11px">${f.error ? 'can\'t open' : f.w ? `${f.w} × ${f.h}` : ''}${S.positions[f.path] ? ' · <span class="ie-moved">moved</span>' : ''}</div></div>
       <div class="x" data-a="remove" data-i="${i}">×</div></div>`).join('');
     listEl.scrollTop = top;
     const n = S.files.length;
@@ -104,7 +107,9 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     }
     const m = S.message;
     const message = m ? `<div class="banner ${m.kind} selectable" style="flex-basis:100%">${esc(m.text)}${m.folder ? ` <span class="link" data-a="open">Open folder</span>` : ''}</div>` : '';
+    const to = S.format === 'Same as original' ? 'JPG' : S.format;
     bottomEl.innerHTML = `${message}<button class="btn primary btn-save" data-a="save"${n ? '' : ' disabled'}>${n ? (n === 1 ? 'Save 1 picture' : `Save all ${n} pictures`) : 'Add pictures first'}</button>
+      <button class="btn" data-a="convert"${n ? '' : ' disabled'} title="Only the format changes: no edits, same name. Pick the format in “Save as”.">Only convert to ${esc(to)}</button>
       <div class="muted small">to ${esc(shortPath(S.out))} · name + “${esc(S.suffix)}”</div>`;
   }
 
@@ -127,7 +132,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     }
     busy = true;
     const scale = window.devicePixelRatio || 1;
-    const result = await call('image', 'preview', S.selected, S.recipe, S.original,
+    const result = await call('image', 'preview', S.selected, { ...S.recipe, position: S.positions[S.selected] || null }, S.original,
       Math.round((previewEl.clientWidth - 48) * scale), Math.round((previewEl.clientHeight - 48) * scale));
     busy = false;
     if (result.error) {
@@ -142,11 +147,54 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
       emptyEl.hidden = true;
       const [ow, oh] = result.original, [rw, rh] = result.result;
       sizesEl.textContent = `${ow} × ${oh}  →  ${rw} × ${rh}`;
+      S.room = result.room;
+      if (!dragging) S.anchor = result.anchor;
     }
+    drawPos();
     if (again) { again = false; refresh(); }
   }
 
   new ResizeObserver(() => { if (S.selected) schedule(); }).observe(previewEl);
+
+  // ---------------------------------------------------------------- moving the cut of one picture by hand
+  const movable = () => !!S.selected && !S.original && !imgEl.hidden && (S.room[0] > 0.001 || S.room[1] > 0.001);
+
+  function drawPos() {
+    const can = movable();
+    imgEl.classList.toggle('ie-movable', can);
+    if (!can) { posEl.innerHTML = ''; return; }
+    posEl.innerHTML = S.positions[S.selected]
+      ? 'Moved by hand · <span class="link" data-a="unmove">Back to “Keep”</span>'
+      : `Drag the picture to move what's kept ${S.room[0] > 0.001 ? '↔' : '↕'}`;
+  }
+
+  let dragging = null;
+  imgEl.addEventListener('dragstart', e => e.preventDefault());
+  imgEl.addEventListener('pointerdown', e => {
+    if (!movable() || e.button !== 0) return;
+    imgEl.setPointerCapture(e.pointerId);
+    dragging = { x: e.clientX, y: e.clientY, anchor: [...S.anchor], w: imgEl.clientWidth, h: imgEl.clientHeight };
+    imgEl.classList.add('ie-dragging');
+  });
+  imgEl.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const d = dragging, clamp = v => Math.min(1, Math.max(0, v));
+    // dragging the picture right shows more of its left side: the cut moves left
+    const x = S.room[0] > 0.001 ? clamp(d.anchor[0] - (e.clientX - d.x) / (S.room[0] * d.w)) : d.anchor[0];
+    const y = S.room[1] > 0.001 ? clamp(d.anchor[1] - (e.clientY - d.y) / (S.room[1] * d.h)) : d.anchor[1];
+    S.positions[S.selected] = [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000];
+    S.anchor = S.positions[S.selected];
+    refresh();                               // one request at a time: always the latest position
+  });
+  const stop = () => {
+    if (!dragging) return;
+    dragging = null;
+    imgEl.classList.remove('ie-dragging');
+    drawList();
+    drawPos();
+  };
+  imgEl.addEventListener('pointerup', stop);
+  imgEl.addEventListener('pointercancel', stop);
 
   // ---------------------------------------------------------------- files
   async function add(paths) {
@@ -161,6 +209,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
 
   function remove(i) {
     const [gone] = S.files.splice(i, 1);
+    delete S.positions[gone.path];
     if (gone.path === S.selected) {
       S.selected = S.files.length ? S.files[Math.min(i, S.files.length - 1)].path : null;
       schedule();
@@ -187,7 +236,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     const key = e.target.dataset.input;
     if (!key) return;
     const value = e.target.value;
-    if (key === 'format') S.format = value;
+    if (key === 'format') { S.format = value; drawBottom(); }
     else if (key === 'quality') S.quality = +value;
     else if (key === 'suffix') { S.suffix = value; drawBottom(); }
     else {
@@ -215,7 +264,8 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     const act = target.dataset.a;
     if (act === 'add') add(await call('image', 'choose'));
     else if (act === 'remove') remove(+target.dataset.i);
-    else if (act === 'clear') { S.files = []; S.selected = null; S.message = null; drawList(); drawBottom(); schedule(); }
+    else if (act === 'clear') { S.files = []; S.positions = {}; S.selected = null; S.message = null; drawList(); drawBottom(); schedule(); }
+    else if (act === 'unmove') { delete S.positions[S.selected]; drawList(); schedule(); }
     else if (act === 'edited' || act === 'original') {
       S.original = act === 'original';
       el.querySelector('[data-a=edited]').classList.toggle('on', !S.original);
@@ -236,6 +286,8 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
       schedule();
     } else if (act === 'reset') {
       S.recipe = { ...DEFAULTS, fit: S.options.fits[0] };
+      S.positions = {};
+      drawList();
       syncInspector();
       schedule();
     } else if (act === 'change') {
@@ -250,7 +302,14 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
       S.message = null;
       S.progress = { i: 0, n: S.files.length, name: S.files[0].name };
       drawBottom();
-      call('image', 'save', S.files.map(f => f.path), S.out, S.recipe, S.suffix, S.format, S.quality);
+      call('image', 'save', S.files.map(f => f.path), S.out, S.recipe, S.suffix, S.format, S.quality, S.positions);
+    } else if (act === 'convert') {
+      if (!S.files.length || S.saving) return;
+      S.saving = true;
+      S.message = null;
+      S.progress = { i: 0, n: S.files.length, name: S.files[0].name };
+      drawBottom();
+      call('image', 'convert', S.files.map(f => f.path), S.out, S.format, S.quality);
     }
   });
 

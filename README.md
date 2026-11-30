@@ -7,7 +7,7 @@ with Windows 11 and up-to-date Windows 10; if it's missing, the app says where t
 | App | What it does |
 |---|---|
 | **Loot** (Price Extractor) | Daily supplier price lists to Excel, in the final files' columns. Most of this document. |
-| **Pixie** (Image Editor) | The same edits on many pictures: rotate, mirror, cut to a ratio, resolutions, brightness, contrast, colour, sharpness, format. Originals are never changed. |
+| **Pixie** (Image Editor) | The same edits on many pictures: rotate, mirror, cut to a ratio, resolutions, brightness, contrast, colour, sharpness, format. Opens any picture (HEIC, JFIF, JXL, AVIF, GIF, TIFF...); **Only convert** saves them as JPG/PNG/WEBP without edits. When a cut is used, drag a picture in the preview to move what's kept for that picture only. Originals are never changed. |
 | **Harvest** (Fruit Counter) | Marks every fruit on a picture (or every berry, bunch, punnet...); you check and correct the marks. Saves an Excel with the counts and the marked pictures. |
 | **Draft** (Remarks) | Paste an inspection report from the website; the remark (and one line per box) comes out of the client's template, ready to copy. |
 | *Private apps* | Only with the secret key: see "Private apps". |
