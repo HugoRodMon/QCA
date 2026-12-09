@@ -90,6 +90,8 @@ is open.
 - **Fresh Pride + Apples** (from the team's sheet): the remark adds the average weight, the category split worked
   out from the defects (2nd cat / non standard / waste lists) and the grade (each box gets its worst defect's grade
   from the tolerance tables, the final grade is the average). The rules are in `remarks/data/templates.json`.
+  The pasted table also shows each box's 1st cat / 2nd cat / Non standard / Waste (green, worked out from its
+  defects; into the report's own columns when it has them), and *Copy categories* copies them, one line per box.
 - **Everyone's templates**: *Save as everyone's template* changes the template for everybody (that client and
   product, the client for any product, or the default). It needs the **templates key** (asked once per PC; it's in
   `private_apps/TEMPLATES_KEY.txt`, made by `tools/lock_remarks.py`). The shared copy is a file on the team's Google

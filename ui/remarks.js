@@ -11,7 +11,8 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
       <div class="muted small" id="rm-source"></div></header>
     <section class="card">
       <div class="card-head"><div class="card-title">Report</div>
-        <div style="display:flex;gap:6px"><button class="btn btn-small" data-a="clear" hidden>Clear</button></div></div>
+        <div style="display:flex;gap:6px"><button class="btn btn-small" data-a="copy-cats" hidden title="1st cat, 2nd cat, Non standard and Waste of every box, to paste in Excel or the website">Copy categories</button>
+          <button class="btn btn-small" data-a="clear" hidden>Clear</button></div></div>
       <div class="rm-paste" id="rm-paste" tabindex="0"></div>
     </section>
     <section class="card" id="rm-work" hidden></section>
@@ -71,9 +72,11 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
   const SUMMARY = ['Business partner', 'Inspection Date', 'Inspection Place', 'Origin', 'Template name', 'Temptale', 'Container Nr', 'Receiver'];
   // these can be corrected by hand (for this report only); they show even when the report doesn't have them
   const EDITABLE = ['Inspection Date', 'Inspection Place', 'Origin', 'Container Nr', 'Receiver'];
+  const CATS = ['1st cat', '2nd cat', 'Non standard', 'Waste'];
 
   function drawPaste(keepScroll) {
     el.querySelector('[data-a=clear]').hidden = !S.report;
+    el.querySelector('[data-a=copy-cats]').hidden = true;
     if (S.reading) { pasteEl.innerHTML = '<div class="rm-empty"><div class="rm-hint">Reading the report…</div></div>'; return; }
     const r = S.report;
     if (!r) {
@@ -91,12 +94,23 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     const head = r.columns.map((c, i) => c
       ? `<th><input class="rm-head" data-col="${i}" value="${esc(c)}" title="Click to correct the name (it's remembered for this website template)"></th>`
       : `<th class="rm-unknown"><input class="field" data-col="${i}" placeholder="name?" title="This column's name was a picture that couldn't be read: type it"></th>`).join('');
-    const body = r.boxes.map((row, b) => `<tr><td class="rm-n">${b + 1}</td>${row.map(v => `<td>${esc(v)}</td>`).join('')}</tr>`).join('');
+    // templates that split the defects into categories (Fresh Pride): each box's 1st cat to Waste, worked out
+    // from its defects. Into the report's own columns when it has them, else as columns at the end.
+    const cats = S.out && S.out.categories && S.out.categories.length === r.boxes.length ? S.out.categories : null;
+    const catAt = CATS.map(name => r.columns.findIndex(c => (c || '').trim().toLowerCase() === name.toLowerCase()));
+    const extra = cats ? CATS.filter((_, k) => catAt[k] < 0) : [];
+    const calc = v => `<td class="rm-calc" title="Worked out from the box's defects (the template's categories)">${esc(v)}%</td>`;
+    const headExtra = extra.map(n => `<th class="rm-calc">${esc(n)}</th>`).join('');
+    const body = r.boxes.map((row, b) => `<tr><td class="rm-n">${b + 1}</td>${row.map((v, i) => {
+      const k = cats ? catAt.indexOf(i) : -1;
+      return k >= 0 ? calc(cats[b][k]) : `<td>${esc(v)}</td>`;
+    }).join('')}${cats ? CATS.map((n, k) => catAt[k] < 0 ? calc(cats[b][k]) : '').join('') : ''}</tr>`).join('');
+    el.querySelector('[data-a=copy-cats]').hidden = !cats;
     const old = pasteEl.querySelector('.rm-scroll');
     const keep = old && keepScroll ? [old.scrollLeft, old.scrollTop] : null;
     pasteEl.innerHTML = `${r.problems.length ? `<div class="banner warn" style="margin:12px 16px 0">${r.problems.map(esc).join('<br>')}</div>` : ''}
       <div class="rm-facts">${chips}</div>
-      <div class="rm-scroll"><table class="rm-grid"><tr><th class="rm-n">#</th>${head}</tr>${body}</table></div>`;
+      <div class="rm-scroll"><table class="rm-grid"><tr><th class="rm-n">#</th>${head}${headExtra}</tr>${body}</table></div>`;
     if (keep) { const s = pasteEl.querySelector('.rm-scroll'); s.scrollLeft = keep[0]; s.scrollTop = keep[1]; }
   }
 
@@ -205,8 +219,10 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     clearTimeout(timer);
     timer = setTimeout(async () => {
       if (!S.report) return;
+      const before = JSON.stringify(S.out && S.out.categories);
       S.out = await call('remarks', 'render', S.client, S.product, S.remark, S.box, [...S.chosen]);
       drawOut();
+      if (JSON.stringify(S.out.categories) !== before) drawPaste(true);     // the boxes' categories changed
     }, 120);
   }
 
@@ -308,6 +324,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     else if (act === 'copy') copy(S.out ? S.out.text : '', a);
     else if (act === 'copy-line') copy(S.out.boxes[+a.dataset.i], a);
     else if (act === 'copy-boxes') copy(S.out.boxes.join('\n'), a);
+    else if (act === 'copy-cats') copy(S.out.categories.map(row => row.join('\t')).join('\n'), a);
     else if (act === 'reset') { await loadTemplate(); S.note = ''; drawWork(); refresh(); }
     else if (act === 'save') save();
     else if (act === 'placeholders') openPlaceholders();

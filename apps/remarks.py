@@ -180,7 +180,7 @@ class Api:
 
     def render(self, client, product, remark, box, chosen):
         if not self._report:
-            return {"text": "", "boxes": [], "unknown": [], "values": {}}
+            return {"text": "", "boxes": [], "unknown": [], "values": {}, "categories": []}
         t = render.pick(self._templates, client, product)
         return render.render(t, self._report, remark, box, set(chosen) if chosen is not None else None, self._custom(),
                              self._groups())

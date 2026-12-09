@@ -158,20 +158,31 @@ def ordinal(n):
     return f"{n}{'th' if 11 <= n % 100 <= 13 else {1: 'st', 2: 'nd', 3: 'rd'}.get(n % 10, 'th')}"
 
 
+CATEGORIES = ("1st cat", "2nd cat", "non standard", "waste")
+
+
+def box_categories(report, template):
+    """Each box's 1st cat / 2nd cat / non standard / waste %, from its defects (Fresh Pride's sheet, columns
+    1st cat to Waste). [] when the template doesn't split the defects into categories."""
+    groups = (template or {}).get("categories")
+    if not groups:
+        return []
+    out = []
+    for box in report.boxes:
+        sums = {k: sum(float(box.get(d) or 0) for d in groups.get(k, []) if isinstance(box.get(d), (int, float)))
+                for k in CATEGORIES[1:]}
+        out.append({"1st cat": 100 - sum(sums.values()), **sums})
+    return out
+
+
 def categories(report, template):
     """Average 1st cat / 2nd cat / non standard / waste %. With the template's defect -> category list they're
     worked out from the defects (as Fresh Pride's sheet does); without it, the report's own columns are used."""
-    groups = (template or {}).get("categories")
     out = {}
-    if groups:
-        per_box = {k: [] for k in ("1st cat", "2nd cat", "non standard", "waste")}
-        for box in report.boxes:
-            sums = {k: sum(float(box.get(d) or 0) for d in groups.get(k, []) if isinstance(box.get(d), (int, float)))
-                    for k in ("2nd cat", "non standard", "waste")}
-            for k, v in sums.items():
-                per_box[k].append(v)
-            per_box["1st cat"].append(100 - sum(sums.values()))
-        for k, values in per_box.items():
+    boxes = box_categories(report, template)
+    if (template or {}).get("categories"):
+        for k in CATEGORIES:
+            values = [b[k] for b in boxes]
             out[k] = sum(values) / len(values) if values else None
         return out
     for k, column in (("1st cat", "1st cat"), ("2nd cat", "2nd cat"), ("non standard", "Non standard"), ("waste", "Waste")):
@@ -351,7 +362,8 @@ def render(template, report, remark=None, box=None, chosen=None, custom=None, gr
             line, missing = fill(box_text, {**v, **box_values(report, i, kg)})
             lines.append(line)
             unknown += [m for m in missing if m not in unknown]
-    return {"text": text, "boxes": lines, "unknown": unknown, "values": v}
+    cats = [[re.sub(r"\.0$", "", number(b[k])) for k in CATEGORIES] for b in box_categories(report, template)]
+    return {"text": text, "boxes": lines, "unknown": unknown, "values": v, "categories": cats}
 
 
 def pick(templates, client, product):

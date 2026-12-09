@@ -939,6 +939,34 @@
     "20x500",
     "2x5kg",
     "DETAIL"
+   ],
+   "NECTARINES": [
+    "DATE",
+    "SPECIE",
+    "VARIETY",
+    "ORIGIN",
+    "BRAND",
+    "WEIGHT (KG)",
+    "PACKAGING",
+    "BOX PP",
+    "CAT",
+    "DETAIL",
+    "18A",
+    "20B"
+   ],
+   "PLUMS": [
+    "DATE",
+    "SPECIE",
+    "VARIETY",
+    "ORIGIN",
+    "BRAND",
+    "WEIGHT (KG)",
+    "PACKAGING",
+    "BOX PP",
+    "CAT",
+    "DETAIL",
+    "A",
+    "B"
    ]
   },
   "varieties": [

@@ -3,6 +3,7 @@
     MANGO                                                                          <- section
     Variety         Origin Brand    Weight Packing Size  CPP Remark   Price        <- header
     Kent ''By Air'' Peru   Flamingo 5,5 kg Carton  8-9   88           P.O.R.
+    Keitt / Kent    Brazil Generic  16 kg   Carton  S-M-L 66   € 14,00   <- a row for each variety
     GREENSKINS                                                                     <- sub-section
 """
 import re
@@ -44,7 +45,7 @@ class FrutosTropicales(Supplier):
             if price is None or not c.get("Variety"):
                 continue
             variety, type_ = c["Variety"], ""
-            m = re.search(r"""['"]{1,2}\s*by air\s*['"]{0,2}""", variety, re.I)
+            m = re.search(r"""(?:['"]\s*){1,2}by air\s*['"]{0,2}""", variety, re.I)    # ''By Air'' or ' 'By Air''
             if m:
                 type_, variety = "BY AIR", variety[:m.start()] + variety[m.end():]
             m = re.search(r"(?i)-?\s*ready to eat", variety)
@@ -54,9 +55,10 @@ class FrutosTropicales(Supplier):
             species = N.find_species(variety)
             if species:
                 variety = remove_alias(variety, species) or variety
-            rows.append(self.row(
-                specie=f"{c['Variety']} {sub} {section}", variety=variety, origin=c["Origin"],
-                brand=c["Brand"], weight=N.parse_weight(c["Weight"]),
-                packaging=N.packaging_from(c["Packing"]), size=c["Size"],
-                box_pp=N.to_number(c["CPP"]), price=price, type=type_))
+            for one in re.split(r"\s*/\s*", variety):          # 'Keitt / Kent': a row for each variety
+                rows.append(self.row(
+                    specie=f"{c['Variety']} {sub} {section}", variety=one or variety, origin=c["Origin"],
+                    brand=c["Brand"], weight=N.parse_weight(c["Weight"]),
+                    packaging=N.packaging_from(c["Packing"]), size=c["Size"],
+                    box_pp=N.to_number(c["CPP"]), price=price, type=type_))
         return rows

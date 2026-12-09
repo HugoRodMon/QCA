@@ -97,6 +97,7 @@ class Fruitfactor(Supplier):
             variety = re.sub(r"(?i)\d+\s*x\s*\d+\s*(gram|gr|g)?", "", variety).strip()
         if species:
             variety = remove_alias(variety, species)
+        variety = variety[:1].upper() + variety[1:]        # 'Pomelo white' -> 'White'
         label_detail = re.search(r"(?i)\b(with|without) label\b", product)
         out = []
         for cell in price_cells(grid):
@@ -122,9 +123,10 @@ class Fruitfactor(Supplier):
 
 
 def is_size_word(t):
-    # grapes use J, JJ, 2J, XXL besides S/M/L/XL, also two together ('XL/L', the size of a 'Mix')
-    one = r"(?:[smlx]{1,3}|\d?j{1,2}|x{0,2}l)"
-    return bool(re.fullmatch(rf"(?i)mix[\d/]*|[\d/]+\+?|\d+mm\+|\d+x\d+(kg|g)?|{one}(?:/{one})*", t))
+    # grapes use J, JJ, 2J, XXL besides S/M/L/XL, also two together ('XL/L', the size of a 'Mix');
+    # stonefruit 18A, 20B, 15AA and plums AAA, AA, A, B; a mix may be '20-23'
+    one = r"(?:[smlx]{1,3}|\d?j{1,2}|x{0,2}l|\d*a{1,3}|\d*b)"
+    return bool(re.fullmatch(rf"(?i)mix[\d/]*|[\d/]+\+?|\d+-\d+|\d+mm\+|\d+x\d+(kg|g)?|{one}(?:/{one})*", t))
 
 
 def size_headers(words):

@@ -336,3 +336,6 @@ body.dragging .files-card { border-color: var(--accent); }
 .ie-preview img.ie-movable { cursor: grab; touch-action: none; user-select: none; }
 .ie-preview img.ie-dragging { cursor: grabbing; }
 .ie-moved { color: var(--accent); }
+
+.rm-grid td.rm-calc { background: var(--accent-tint); color: var(--accent-text); }
+.rm-grid th.rm-calc { color: var(--accent-text); }
