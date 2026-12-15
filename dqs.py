@@ -18,7 +18,7 @@ from apps import common, locked  # noqa: E402
 from version import __version__  # noqa: E402
 
 UI = Path(__file__).resolve().parent / "ui"
-UI_SCRIPTS = ("shell.js", "china.js", "price.js", "image.js", "fruit.js", "remarks.js")
+UI_SCRIPTS = ("shell.js", "china.js", "price.js", "image.js", "pressure.js", "fruit.js", "remarks.js")
 WEBVIEW2_URL = "https://go.microsoft.com/fwlink/p/?LinkId=2124703"
 
 
@@ -160,12 +160,13 @@ class Api:
     """Everything the screens can call. pywebview exposes public attributes only, so the rest starts with _."""
 
     def __init__(self, host):
-        from apps import china_prices, fruit_counter, image_editor, price_extractor, remarks
+        from apps import china_prices, fruit_counter, image_editor, pressure_reader, price_extractor, remarks
         self._host = host
         self.price = price_extractor.Api(host)
         self.china = china_prices.Api(host)
         self.image = image_editor.Api(host)
         self.fruit = fruit_counter.Api(host)
+        self.pressure = pressure_reader.Api(host)      # the other half of Harvest
         self.remarks = remarks.Api(host)
         self.private = Private(host)
         self.shell = Shell()
@@ -211,7 +212,7 @@ def self_check():
     """Every app and library really is in this build. Returns the problems found (used by the release check).
     With DQS_TEST_KEY set, the private apps are also decrypted and started."""
     problems = []
-    for name in ("apps.price_extractor", "apps.image_editor", "apps.fruit_counter", "apps.remarks", "cv2", "numpy", "webview", "clr",
+    for name in ("apps.price_extractor", "apps.image_editor", "apps.fruit_counter", "apps.pressure_reader", "apps.remarks", "cv2", "numpy", "webview", "clr",
                  "webview.platforms.edgechromium", "cryptography.fernet", "pdfplumber", "openpyxl.styles", "uuid",
                  "winrt.windows.media.ocr", "rapidocr_onnxruntime", "pillow_heif", "pillow_jxl"):
         try:
@@ -233,6 +234,15 @@ def self_check():
         render.render(render.pick([], "X", "Apples"), r)
     except Exception as e:
         problems.append(f"remarks: {e}")
+    try:
+        import numpy as np
+        from apps import pressure_model
+        if not pressure_model.available():
+            problems.append("the pressure gauge models are missing")
+        elif pressure_model.read(np.zeros((300, 400, 3), np.uint8)) is not None:
+            problems.append("the pressure reader sees a gauge in an empty picture")
+    except Exception as e:
+        problems.append(f"pressure reader: {e}")
     from apps import lessons
     if not lessons.BUNDLE.exists():
         problems.append("the Fruit Counter's encrypted Drive access (lessons.enc) is missing")

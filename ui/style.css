@@ -339,3 +339,21 @@ body.dragging .files-card { border-color: var(--accent); }
 
 .rm-grid td.rm-calc { background: var(--accent-tint); color: var(--accent-text); }
 .rm-grid th.rm-calc { color: var(--accent-text); }
+
+/* Harvest: count fruit | read pressure */
+.tool[hidden] { display: none; }
+.hv-switch { margin: 8px 0 6px; }
+.hv-switch div { flex: 1; text-align: center; white-space: nowrap; }
+.pr-value { font: 700 34px/1 var(--mono); color: var(--accent-text); width: 96px; background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 4px 8px; outline: none; user-select: text; }
+.pr-value:hover { border-color: var(--border-field); }
+.pr-value:focus { border-color: var(--accent); background: var(--surface); }
+.pr-note { color: var(--muted); font-size: 12px; flex: 1 1 120px; max-width: 420px; line-height: 1.4; }
+.pr-doubt, .pr-value.pr-doubt { color: #e0b04c; }
+.pr-range { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.pr-canvas { cursor: default; }
+.pr-picture, .pr-picture svg, .pr-picture img { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pr-picture img { object-fit: contain; }
+.pr-picture svg { cursor: crosshair; }
+.pr-mark { stroke: #ff4b4b; stroke-width: 5; stroke-linecap: round; }
+.pr-ten { stroke: var(--accent); stroke-width: 3; }
+.pr-text { fill: #ff4b4b; font: 700 26px var(--mono); text-anchor: middle; paint-order: stroke; stroke: #101114; stroke-width: 6px; }

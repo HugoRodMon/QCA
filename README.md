@@ -8,7 +8,7 @@ with Windows 11 and up-to-date Windows 10; if it's missing, the app says where t
 |---|---|
 | **Loot** (Price Extractor) | Daily supplier price lists to Excel, in the final files' columns. Most of this document. |
 | **Pixie** (Image Editor) | The same edits on many pictures: rotate, mirror, cut to a ratio, resolutions, brightness, contrast, colour, sharpness, format. Opens any picture (HEIC, JFIF, JXL, AVIF, GIF, TIFF...); **Only convert** saves them as JPG/PNG/WEBP without edits. When a cut is used, drag a picture in the preview to move what's kept for that picture only. Originals are never changed. |
-| **Harvest** (Fruit Counter) | Marks every fruit on a picture (or every berry, bunch, punnet...); you check and correct the marks. Saves an Excel with the counts and the marked pictures. |
+| **Harvest** (Fruit Counter) | Marks every fruit on a picture (or every berry, bunch, punnet...); you check and correct the marks. Saves an Excel with the counts and the marked pictures. **Read pressure** reads the pressure gauge on photos. |
 | **Draft** (Remarks) | Paste an inspection report from the website; the remark (and one line per box) comes out of the client's template, ready to copy. |
 | *Private apps* | Only with the secret key: see "Private apps". |
 
@@ -97,6 +97,17 @@ is open.
   `private_apps/TEMPLATES_KEY.txt`, made by `tools/lock_remarks.py`). The shared copy is a file on the team's Google
   Drive (`remarks/remark templates.json`) that every PC reads without a key; the last copy is kept for when there's
   no internet, and the templates that come with the app are used until there is a shared copy.
+
+## Harvest: Read pressure
+
+The switch at the top of Harvest changes between counting fruit and reading the pressure gauge (Baxlo F0, 0 to 100).
+Drop the photos: each one is read by itself (about 0.1 s), however the gauge is turned. The dial is shown straightened with
+the value marked outside the scale, to check at a glance. To correct: type the value, click on the scale, or use the left and
+right arrows; Enter confirms and goes to the next one to check. Doubtful readings are marked with **!**, and a photo
+without a gauge gets no value. Saves `Fruit pressures.xlsx` (value, what was read, corrected or not, average, lowest, highest).
+
+`apps/pressure_model.py` reads, `apps/pressure_reader.py` and `ui/pressure.js` are the screen, and `models/README.md`
+says how the models were trained. Only this model of gauge can be read: another one needs its own training.
 
 ## Harvest (Fruit Counter)
 

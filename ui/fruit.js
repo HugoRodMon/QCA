@@ -1,5 +1,5 @@
 /* Fruit Counter: a first count on the picture, which the person corrects with the mouse. */
-dqs.addView('fruit', { code: 'FC', icon: dqs.icons.harvest, title: 'Harvest', sub: 'Count fruit & correct' }, (el, hooks) => {
+dqs.addView('fruit', { code: 'FC', icon: dqs.icons.harvest, title: 'Harvest', sub: 'Fruit count & pressure' }, (el, hooks) => {
   const { esc, call, on, plural, shortPath, confirm } = dqs;
   const CLICK_MOVE = 4;       // moving less than this many pixels is a click, more is a drag
   const KEEP_LOADED = 6;      // pictures kept ready, for going back and forth without waiting
@@ -11,9 +11,12 @@ dqs.addView('fruit', { code: 'FC', icon: dqs.icons.harvest, title: 'Harvest', su
   };
   const loaded = new Map();   // path -> {image, width, height}
 
-  el.innerHTML = `<div class="tool">
+  // Harvest is two tools: counting (this file) and reading the pressure gauge (pressure.js)
+  const switcher = view => `<div class="segment segment-small hv-switch"><div data-harvest="count"${view === 'count' ? ' class="on"' : ''}>Count fruit</div><div data-harvest="pressure"${view === 'pressure' ? ' class="on"' : ''}>Read pressure</div></div>`;
+
+  el.innerHTML = `<div class="tool" id="hv-pressure" hidden></div><div class="tool" id="hv-count">
     <div class="panel-list fc-list">
-      <div class="panel-head"><div class="panel-title">Harvest</div><div class="muted small">A first count for you to correct</div></div>
+      <div class="panel-head"><div class="panel-title">Harvest</div>${switcher('count')}<div class="muted small">A first count for you to correct</div></div>
       <div class="dz dz-small" data-a="add">Drop pictures or folders</div>
       <div class="list" id="fc-list"></div>
       <div class="fc-total">
@@ -455,9 +458,24 @@ dqs.addView('fruit', { code: 'FC', icon: dqs.icons.harvest, title: 'Harvest', su
     }
   });
 
-  hooks.onDrop = add;
-  hooks.onShow = () => { if (S.fitted) fit(); else draw(); };
+  const pressure = dqs.pressureReader($('#hv-pressure'), switcher('pressure'));
+  let view = 'count';
+  function showView(which) {
+    view = which;
+    $('#hv-count').hidden = view !== 'count';
+    $('#hv-pressure').hidden = view !== 'pressure';
+    if (view === 'count') { if (S.fitted) fit(); else draw(); }
+  }
+  el.addEventListener('click', e => {
+    const to = e.target.closest('[data-harvest]');
+    if (to && to.dataset.harvest !== view) { showView(to.dataset.harvest); call('pressure', 'show', view); }
+  });
+  call('pressure', 'state').then(s => { if (s.view === 'pressure') showView('pressure'); });
+
+  hooks.onDrop = paths => (view === 'pressure' ? pressure.onDrop(paths) : add(paths));
+  hooks.onShow = () => { if (view === 'pressure') return; if (S.fitted) fit(); else draw(); };
   hooks.onKey = e => {
+    if (view === 'pressure') { pressure.onKey(e); return; }
     if (e.ctrlKey && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
     else if (e.key === 'Escape' && S.measuring) { S.measuring = false; measureLine = null; drawInfo(); draw(); }
   };
