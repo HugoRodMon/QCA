@@ -20,7 +20,7 @@ tab per product (CHERRIES, BLUEBERRY, CITRUS...) in **the same columns as "PLANI
 so each tab's rows can be pasted straight into the same tab.
 
 - Headings set the market (Shanghai → SH, Guangzhou → GZ, Gaobeidian → GBD, Jiaxing → JX; a new market is one
-  line in `REGIONS` in `pricex/china.py`), the date (11-6, 11.7, 2026-11-7) and the product ("Chilean air-freight
+  line in `REGIONS` in `pricex/china.py`), the date (11-6, 11.7, 2026-11-7, or day first: 15-12-2026) and the product ("Chilean air-freight
   cherries" → CHERRIES, AIR, CHILE; "Peru:3C" → PERU; "Domestic blueberries" → LAND; "old goods" → NEW = OLD).
 - Each line: `seller/volume/brand/variety/weight/size price,...,how it sold`, as in the team's tutorial
   ("Precios para digitar"): 1C = 20 pallets and OCEAN, pallets AIR; `2*2.5KG` / `2IN1` → 5 kg, CARTON 2 IN 1;
@@ -28,6 +28,9 @@ so each tab's rows can be pasted straight into the same tab.
   for cherries `2J/2JD/270` goes in the size just before the price (2JD); a range is its lower price
   (2500-2600 → 2500); the text after the prices is SOLD VOLUME. A line with two weights is split into two rows
   that share the volume (1C → 10 + 10 pallets). Exactly the same row twice is kept once.
+- **Colours**: red = the line doesn't say it (volume, weight, variety, a size without a price); orange = the app
+  worked it out or corrected it (a tab inside a price, `10` read as 10P, a misspelt variety in `SPELLINGS`, the
+  first name taken as the seller when there's no volume). Two offers in one paragraph (Shift+Enter) are two rows.
 - **Tabs**: each line is `general ⇥ sizes and prices ⇥ comment`, as the team prepares it. A line with a tab missing
   is split by guessing and listed under "To check" (check the row); if its prices can't be found it isn't read and
   the list asks to add the tabs. Sizes typed under another column (`SIZE_ALIASES`): cherries JL/2JL/3JL → J/2J/3J

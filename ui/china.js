@@ -64,7 +64,7 @@ dqs.chinaPage = root => {
       : '<div class="empty-note">Nothing to check.</div>';
     resultsEl.innerHTML = `<div class="tiles">${tile(r.rows, 'rows')}${tile(r.red, 'red cells to fill in', 'var(--warn)')}${tile(r.check.length, 'lines to check', r.check.some(c => c.kind === 'bad') ? 'var(--bad)' : 'var(--warn)')}</div>
       <div class="card"><div class="results-head"><div>Excel file</div><div class="link" data-c="open">Open folder</div></div>${output}
-        <div class="tab-note">Copy each tab's rows (without the heading row) into the same tab of the China file. Red cells: the WeChat line doesn't say it (e.g. the box weight).</div></div>
+        <div class="tab-note">Copy each tab's rows (without the heading row) into the same tab of the China file. Red cells: the WeChat line doesn't say it (e.g. the box weight). Orange cells: the app worked it out or corrected it, so check it.</div></div>
       <div class="card" style="overflow:hidden"><div class="results-head"><div>To check</div></div><div style="padding:4px 0">${checks}</div></div>`;
   }
 
