@@ -71,7 +71,8 @@ class FairConnection(Supplier):
         what = f"{m['what']} {rest}"
         head = describe(re.sub(BOX_WORDS, " ", what))
         origin = describe(rest)["origin"] or re.sub(r"(?i)\d.*$", "", rest).strip()
-        varieties = [v.strip() for v in (m["varieties"] or "").split("/") if v.strip()] or [head["variety"]]
+        varieties = N.split_varieties(m["varieties"], N.find_species(head["species"] or m["what"]))
+        varieties = [v for v in varieties if v] or [head["variety"]]
         detail = next((name for rx, name in BOX_DETAIL if re.search(rx, what)), "")
         return {"species": head["species"] or m["what"], "origin": origin, "weight": head["weight"],
                 "varieties": varieties, "detail": detail}

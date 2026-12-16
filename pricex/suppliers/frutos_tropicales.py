@@ -55,7 +55,8 @@ class FrutosTropicales(Supplier):
             species = N.find_species(variety)
             if species:
                 variety = remove_alias(variety, species) or variety
-            for one in re.split(r"\s*/\s*", variety):          # 'Keitt / Kent': a row for each variety
+            # 'Keitt / Kent': a row for each variety (grapes stay together)
+            for one in N.split_varieties(variety, species or N.find_species(f"{sub} {section}")) or [variety]:
                 rows.append(self.row(
                     specie=f"{c['Variety']} {sub} {section}", variety=one or variety, origin=c["Origin"],
                     brand=c["Brand"], weight=N.parse_weight(c["Weight"]),

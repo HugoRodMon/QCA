@@ -80,6 +80,8 @@ class Supplier:
             if self.upper_species:
                 r.specie = r.specie.upper()
             r.variety = re.sub(r"\s+", " ", str(r.variety or "")).strip() or r.specie
+            if species == "Grapes" and "/" in r.variety:       # two varieties in one box: one row, one way to write it
+                r.variety = N.split_varieties(r.variety, species)[0]
             r.packaging = (N.packaging_rule(species, r.weight, r.packaging, f"{r.detail} {r.type} {r.variety}")
                            or r.packaging or self.default_packaging)
             r.cat = r.cat if r.cat not in ("", None) else self.default_cat

@@ -196,6 +196,13 @@ def species_from_variety(text):
     return best[1] if best else None
 
 
+def split_varieties(text, species):
+    """'Keitt / Kent' -> both, a row for each (same price). Grapes stay together, as 'Arra 15 / Cherry Crush':
+    it's one box with a punnet of each variety, sold as it is."""
+    parts = [p.strip() for p in str(text or "").split("/") if p.strip()]
+    return [" / ".join(parts)] if species == "Grapes" else parts
+
+
 def replace_variety_codes(*texts):
     """'329-5' -> 'Gem' (species.json -> variety_codes). Returns the texts with codes replaced."""
     codes = json.loads((DATA / "species.json").read_text(encoding="utf-8")).get("variety_codes", {})

@@ -62,8 +62,8 @@ class Olympic(Supplier):
                 size, detail = sizes[i][0], TYPES.get(c["Type"].lower(), c["Type"])
                 if size.lower() in ("unlabeled", "labeled"):
                     size, detail = "N/S", " ".join(x for x in (detail, size) if x)
-                # "Valencia/Midknight" or "Arra15/Bebop": same price for each variety
-                for variety in re.split(r"\s*/\s*", c["Product"]):
+                # "Valencia/Midknight": same price for each variety; "Arra15/Bebop" (grapes): one mixed box
+                for variety in N.split_varieties(c["Product"], N.find_species(f"{c['Product']} {group}")):
                     rows.append(self.row(
                         specie=f"{variety} {group}", variety=re.sub(r"(?<=[a-z])(\d)", r" \1", variety),
                         origin=c["Origin"], brand=c["Brand"], weight=N.parse_weight(c["Contains"]),
