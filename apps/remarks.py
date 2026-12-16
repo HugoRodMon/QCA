@@ -138,7 +138,8 @@ class Api:
     def read(self, grid):
         """The pasted grid -> what the screen shows. Column names written as pictures are read here."""
         self._report = R.read(grid, headers.name_of, self._layouts())
-        if all(self._report.columns) and self._report.template_name:
+        # (names that came as text need no remembering, and could replace the other version's)
+        if not self._report.text_names and all(self._report.columns) and self._report.template_name:
             self._remember_layout()
         return self._view()
 

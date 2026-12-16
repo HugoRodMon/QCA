@@ -26,24 +26,27 @@ class EverestFresh(Supplier):
     sheet_names = {"Watermelons": "Melons"}
 
     def parse(self, doc):
-        rows, section, cols, sizes = [], "", None, []
+        rows, section, species, cols, sizes = [], "", "", None, []
         for line in doc.lines:
             texts = [w.text for w in line.words]
             if "Origin" in texts and "Cat" in texts:
                 cols = Columns.from_header(line, BASE)
                 cols.starts.insert(0, ("Product", 0))
                 sizes = size_headers(line)
-                continue
-            if cols is None:
+                species = section                 # the title just above a header is the fruit ("Melons", "Grapes")
                 continue
             if len(line.words) <= 2 and not any(c.isdigit() for c in line.text):
                 if line.text.lower().startswith("contact"):
                     break
-                section = line.text
+                section = line.text               # a title, or a subtitle inside the grid ("Black Seedless")
+                continue
+            if cols is None:
                 continue
             grid_x = min(x for _, x in sizes) - 6 if sizes else 10_000
             base_line = type(line)([w for w in line.words if w.x0 < grid_x], line.page)
             c = cols.split(base_line)
+            # a misspelled subtitle ("Black Seedles") is still the grid's fruit
+            fruit = section if N.find_species(section) else f"{section} {species}"
             if not c.get("Product") or not sizes:
                 continue
             for cell in price_cells([w for w in line.words if w.x0 >= grid_x]):
@@ -54,7 +57,7 @@ class EverestFresh(Supplier):
                     continue
                 product = re.sub(r"[()]", "", c["Product"])
                 rows.append(self.row(
-                    specie=f"{product} {section}", variety=product, origin=c["Origin"],
+                    specie=f"{product} {fruit}", variety=product, origin=c["Origin"],
                     brand=c["Brand"], weight=N.parse_weight(c["Content"]),
                     detail=N.box_type(c["Pack"]), box_pp=N.to_number(c["Box pp"]),
                     cat=N.to_number(c["Cat"]), size=sizes[i][0], price=cell["price"], not_final=cell.get("red", False)))

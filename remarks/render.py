@@ -114,7 +114,7 @@ def package(report, packaging=None):
 
 def box_type(packaging):
     """'10kg plastic box' -> 'plastic'; carton when it doesn't say."""
-    m = re.search(r"(?i)(?:kg|g|gr)\.?\s*([a-z]+)", str(packaging or ""))
+    m = re.search(r"(?i)(?:kg|(?:grams?|gr?)(?![a-z]))\.?\s*([a-z]+)", str(packaging or ""))
     return m[1].lower() if m and m[1].lower() not in ("box", "boxes") else "carton"
 
 

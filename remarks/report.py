@@ -5,6 +5,10 @@ pairs of 'Label:' and value ('Business partner:' 'Fresh Pride'). Below, the boxe
 names are often pictures of rotated text, then one row per box. The first columns are the website's
 Edit/Copy/Delete links, not data.
 
+The website has two versions. The worldwide/asia one writes the defects as '4.30%' and its column names are
+pictures. The europe one (qcnew.dqualitysurvey.com) writes the names as text and the defects as bare numbers
+('0,25', nothing when not found), so there the defects are told from the measurements by the column's name.
+
 A cell, as the screen sends it: {"t": text, "img": [{"src", "alt", "title"}], "links": n}.
 """
 import re
@@ -14,6 +18,12 @@ from dataclasses import dataclass, field
 ACTIONS = ("edit", "copy", "delete")
 NOT_DEFECTS = {"1st cat", "2nd cat", "non standard", "waste", "blush less 50%", "blush 50 - 70%", "blush 50-70%",
                "blush above 70%", "first appearance", "shelf life", "insp.crtns", "insp. crtns"}
+# europe version: number columns that are measurements, totals or codes, not defects
+MEASURES = re.compile(
+    r"(?i)^(photos?|pallet|brix|pressure( \d|$)|firmness|.*weight|count|temp|siz(e|ing)\b|calib|diameter|"
+    r"first appearance|colou?r (tone|uniformity)|blush|ca-value|units aff|amount|number|nr\b|marks?$|score|"
+    r"shelf life|insp|date|.*\bcode\b|ggn|lot\b|grower|packaging|packing (code|date)|product|variety|brand|"
+    r"category|acid|dry matter|remarks|1st cat|2nd cat|non standard|waste)")
 # the names the website uses: a picture read with OCR is snapped to the closest one
 KNOWN_COLUMNS = [
     "Edit", "Copy", "Delete", "Product", "Variety", "Brand", "Category", "Packaging", "Count", "Temperature",
@@ -35,6 +45,7 @@ class Report:
     raw: list = field(default_factory=list)           # the boxes' cells as pasted (for columns named later)
     pictures: list = field(default_factory=list)      # per column: the header cell's pictures (to read them)
     problems: list = field(default_factory=list)
+    text_names: bool = False                          # the column names came as text (europe version)
 
     @property
     def template_name(self):
@@ -67,7 +78,8 @@ class Percent(float):
 
 
 def clean(text):
-    return re.sub(r"\s+", " ", str(text or "").replace("\xa0", " ")).strip()
+    text = str(text or "").replace("\xa0", " ").replace("\ufffdC", "°C")      # (europe: 'Temperature: 0.4\ufffdC')
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def value(text):
@@ -134,6 +146,8 @@ def read(grid, names=None, layouts=None):
             name = names(cell)
         columns.append(name)
     pictures = [cell.get("img") or [] for cell in header]
+    written = [t for t in (clean(c.get("t")) for c in header) if t and not t.startswith("#")]
+    report.text_names = len(written) >= 0.5 * max(len(header), 1)
 
     # line the header up with the boxes: drop the Edit/Copy/Delete columns (links, icons) on both sides
     while columns and (columns[0] is None or columns[0].lower() in ACTIONS) and _all_links(body, 0, len(columns)):
@@ -167,16 +181,34 @@ def read(grid, names=None, layouts=None):
 def fill(report):
     """The boxes from the raw cells and the column names (again after a name is typed in)."""
     report.boxes = []
+    bare = _bare_defects(report)
     for raw in report.raw:
         box = {}
-        for name, text in zip(report.columns, raw):
+        for i, (name, text) in enumerate(zip(report.columns, raw)):
             if name:
-                box[name] = value(text)
+                v = value(text)
+                box[name] = Percent(v or 0) if i in bare else v        # nothing written: not found, 0%
         report.boxes.append(box)
     missing = sum(1 for c in report.columns if not c)
     report.problems = [p for p in report.problems if "column name" not in p]
     if missing:
         report.problems.append(f"{missing} column name{'s' if missing > 1 else ''} couldn't be read: type them in")
+
+
+def _bare_defects(report):
+    """The columns (by position) that are defects written without their %, as the europe version does."""
+    if not report.text_names:
+        return set()
+    columns = [[value(raw[i]) for raw in report.raw] for i in range(len(report.columns))]
+    if sum(1 for c in columns if any(isinstance(v, Percent) for v in c)) > 1:
+        return set()                                      # this report does write the %
+    out = set()
+    for i, (name, values) in enumerate(zip(report.columns, columns)):
+        found = [v for v in values if v != ""]
+        if (name and found and not MEASURES.match(name)
+                and all(isinstance(v, (int, float)) and 0 <= v <= 100 for v in found)):
+            out.add(i)
+    return out
 
 
 def snap(text):
