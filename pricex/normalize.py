@@ -111,6 +111,18 @@ def clean_size(value):
     return s
 
 
+def letter_sizes(text):
+    """Sizes written as words become their letter: 'Large' -> 'L', 'Regular' -> 'R', 'X-Large' -> 'XL',
+    'Large 1' -> 'L1', 'Medium/Large' -> 'M/L', 'Jumbo' -> 'J'. Anything else stays."""
+    def letter(m):
+        extra = len(re.findall(r"(?i)extra", m[1])) or len(re.sub(r"[^xX]", "", m[1]))
+        return "X" * extra + m[2][0].upper() + (m[3] or "")
+    short = re.sub(r"(?i)\b((?:extra[\s-]*)+|x{1,4}[\s-]*|)(large|medium|small|regular)(?:\s*(\d))?\b", letter, text)
+    short = re.sub(r"(?i)(?<![\w-])jumbo\b", "J", short)
+    one = r"(?:X{0,4}[SMLR]\d?|J)"
+    return short if re.fullmatch(rf"(?i)(?:mix\s*)?{one}(?:\s*[/&–-]\s*{one})*\+?", short) else text
+
+
 def split_sizes(size, species=None):
     """Grouped sizes become one row per size:
     '6/7' -> [6, 7], '8-9-10' -> [8, 9, 10], '12 & 14' -> [12, 14].
@@ -120,7 +132,9 @@ def split_sizes(size, species=None):
     Kept as one size: 'Mix 12-16', '2-105' (a count, not a range), '1XX', '250+', '12x100'."""
     if isinstance(size, (int, float)) or size in ("", None):
         return [clean_size(size)]
-    s = str(size).strip()
+    s = letter_sizes(str(size).strip())
+    if re.fullmatch(r"[-–—]+", s):                            # '--': no size given
+        return [""]
     s = re.sub(r"(?i)^(\d+)\s*(?:g|gr|gram|grams)?\s*\+\s*(?:g|gr|gram|grams)?$", r"\1+", s)   # 250g + -> 250+
     if re.match(r"(?i)mix\b", s):
         return [("Mix " + re.sub(r"(?i)^mix\s*", "", s)).strip()]
@@ -138,7 +152,7 @@ def split_sizes(size, species=None):
             return nums
         return [s]
     # S/M/L, S-M-L-XL, and sweet potato sizes like L1/L2, M/L1/L2
-    if len(parts) > 1 and all(re.fullmatch(r"(?i)[smlx]{1,4}\d?|j{1,2}|xxl", p) for p in parts):
+    if len(parts) > 1 and all(re.fullmatch(r"(?i)[smlxr]{1,4}\d?|j{1,2}|xxl", p) for p in parts):
         return [p.upper() for p in parts]                     # S/M/L, S-M-L-XL
     return [clean_size(s)]
 
