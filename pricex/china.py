@@ -760,6 +760,17 @@ def size_column(headings, size, sheet, white=False):
 
 # ---------------------------------------------------------------- the whole file
 
+def same_offer(a, b):
+    """Two rows are the same offer (another group sent it too) when everything but the seller and the comment
+    is the same, and the sellers are the same or one of them doesn't say it."""
+    if a.sheet != b.sheet:
+        return False
+    seller, sold = column(SHEETS[a.sheet], "SELLER"), column(SHEETS[a.sheet], "SOLD VOLUME")
+    rest = lambda r: {h: v for h, v in r.values.items() if h not in (seller, sold)}
+    sa, sb = a.values.get(seller), b.values.get(seller)
+    return rest(a) == rest(b) and (sa == sb or not sa or not sb)
+
+
 def extract(path, year=None):
     year = year or date.today().year
     report, state = Report(), {}
@@ -781,15 +792,25 @@ def extract(path, year=None):
                 if not state.get("date") or not state.get("region"):
                     row.red |= {h for h in (column(SHEETS[row.sheet], "DATE"), column(SHEETS[row.sheet], "REGION"))
                                 if h and h not in row.values}
-                same = next((r for r in report.rows if r.sheet == row.sheet and r.values == row.values), None)
+                same = next((r for r in report.rows if same_offer(r, row)), None)
                 if same:
+                    seller = column(SHEETS[row.sheet], "SELLER")
+                    sold = column(SHEETS[row.sheet], "SOLD VOLUME")
+                    if row.values.get(seller) and not same.values.get(seller):
+                        comment = same.values.get(sold)   # the one that says the seller wins
+                        same.values, same.line = dict(row.values), row.line
+                        if comment and not same.values.get(sold):
+                            same.values[sold] = comment
+                    elif row.values.get(sold) and not same.values.get(sold):
+                        same.values[sold] = row.values[sold]
                     same.highlight = same.highlight or highlight
                     same.check &= row.check      # another line says it plainly: nothing left to check there
-                    continue                     # exactly the same row again: keep one
+                    same.red &= row.red
+                    continue                     # the same offer again: keep one
                 report.rows.append(row)
                 kept += 1
             if not kept:
-                report.notes.append((shown, "the same row is already there: kept once"))
+                report.notes.append((shown, "the same offer is already there: kept once"))
             elif checks:
                 report.notes.append((shown, "; ".join(checks)))
         else:

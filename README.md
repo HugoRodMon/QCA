@@ -27,7 +27,10 @@ so each tab's rows can be pasted straight into the same tab.
   avocados 4-5.6 kg CARTON, 10 kg PLASTIC; blueberries without a weight 1.5 kg; `20#22#120` = both sizes at 120;
   for cherries `2J/2JD/270` goes in the size just before the price (2JD); a range is its lower price
   (2500-2600 → 2500); the text after the prices is SOLD VOLUME. A line with two weights is split into two rows
-  that share the volume (1C → 10 + 10 pallets). Exactly the same row twice is kept once.
+  that share the volume (1C → 10 + 10 pallets).
+- **The same offer once**: two lines giving the same offer (same market, date, product, origin, transport, brand,
+  variety, box, volume, sizes and prices) give one row; only the seller and the comment may be missing from one,
+  and the one with the seller wins (the comment of the other is kept if it has none). Different sellers: two rows.
 - **Colours**: red = the line doesn't say it (volume, weight, variety, a size without a price); orange = the app
   worked it out or corrected it (a tab inside a price, `10` read as 10P, a misspelt variety in `SPELLINGS`, the
   first name taken as the seller when there's no volume). Two offers in one paragraph (Shift+Enter) are two rows.
