@@ -30,6 +30,15 @@ SHARED_ID = "1PhIxB1_iP_oSrfRwZsUp_EmnMo4VIyRG"
 PUBLIC_URL = "https://drive.google.com/uc?export=download&id={}"
 
 
+def _merged(*layouts):
+    """{template: memory} from several sources (everyone's, this PC's), each template's pastes put together."""
+    out = {}
+    for source in layouts:
+        for name, kept in (source or {}).items():
+            out[name] = R.merge(out[name], kept) if name in out else R.memory_of(kept)
+    return out
+
+
 def _read_json(path):
     try:
         return json.loads(Path(path).read_text(encoding="utf-8"))
@@ -55,7 +64,7 @@ class Api:
 
     def _layouts(self):
         shared = (self._shared or {}).get("layouts", {})
-        return {**shared, **load_settings().get("remark_layouts", {})}
+        return _merged(shared, load_settings().get("remark_layouts", {}))
 
     def state(self):
         threading.Thread(target=self._refresh, daemon=True).start()
@@ -161,7 +170,8 @@ class Api:
 
     def _remember_layout(self):
         layouts = load_settings().get("remark_layouts", {})
-        layouts[self._report.template_name] = self._report.columns
+        name = self._report.template_name
+        layouts[name] = R.learn(layouts.get(name), self._report.columns, self._report.raw)
         remember("remark_layouts", layouts)
 
     def clear(self):
@@ -262,7 +272,7 @@ class Api:
         with self._lock:
             data = json.loads(json.dumps(self._shared or self._built_in))
         change(data)
-        data["layouts"] = {**data.get("layouts", {}), **load_settings().get("remark_layouts", {})}
+        data["layouts"] = _merged(data.get("layouts", {}), load_settings().get("remark_layouts", {}))
         data["saved"] = time.strftime("%Y-%m-%d %H:%M")
         data["by"] = os.environ.get("COMPUTERNAME", "")
         body = json.dumps(data, indent=1, ensure_ascii=False).encode("utf-8")

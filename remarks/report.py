@@ -104,7 +104,7 @@ def is_link(cell):
 
 def read(grid, names=None, layouts=None):
     """grid: rows of cells as the screen sends them. names(cell) -> a column name read from the header cell's
-    pictures (or None). layouts: {template name: [column names]} remembered from earlier pastes."""
+    pictures (or None). layouts: {template name: what earlier pastes of it showed} (see `match_layout`)."""
     report = Report()
     rows = [[c if isinstance(c, dict) else {"t": c} for c in row] for row in grid]
 
@@ -159,23 +159,145 @@ def read(grid, names=None, layouts=None):
     columns += [None] * (width - len(columns))
     pictures += [[]] * (width - len(pictures))
 
-    # names still missing: the layout remembered for this website template (same number of columns)
-    known = (layouts or {}).get(report.summary.get("Template name", ""))
-    # and names typed in by hand win over what the pictures say: the website cuts long names short
-    # ('Dry stem (slight mo'), so a remembered name that starts the same is the full one
-    if known and len(known) == len(columns):
-        def fits(read, kept):
-            if not read or not kept:
-                return True
-            a, b = read.lower().rstrip(" .…"), kept.lower()
-            return a == b or b.startswith(a)
-        if sum(1 for c, k in zip(columns, known) if fits(c, k)) >= 0.8 * len(columns):
-            columns = [k or c for c, k in zip(columns, known)]
-
-    report.columns, report.pictures = columns, pictures
     report.raw = [[clean(c.get("t")) for c in r] + [""] * (width - len(r)) for r in body]
+    # names still missing (Excel turns the pictures into #VALUE!, a picture that can't be read) or cut short
+    # ('Dry stem (slight mo'): from the columns earlier pastes of this website template showed
+    memory = (layouts or {}).get(report.template_name)
+    if memory:
+        columns, fitted = match_layout(columns, report.raw, memory)
+        if not fitted and not all(columns):
+            report.problems.append("these columns don't match any earlier paste of this template: paste straight "
+                                   "from the website to read the names, or type them in")
+    report.columns, report.pictures = columns, pictures
     fill(report)
     return report
+
+
+# ---------------------------------------------------------------- the columns earlier pastes showed
+
+def kind(v):
+    """What a cell holds, to tell columns apart without their names: '%', 'text', or a number with how many
+    digits it has before the point ('num:5' for a packing code 87302, 'num:7' for a pallet id; None: empty)."""
+    if v in ("", None):
+        return None
+    if isinstance(v, Percent):
+        return "%"
+    if isinstance(v, (int, float)):
+        return f"num:{len(str(int(abs(v))))}"
+    return "text"
+
+
+def column_kinds(raw, i):
+    return {k for k in (kind(value(r[i])) for r in raw if i < len(r)) if k}
+
+
+def memory_of(kept):
+    """A template's memory: {"lists": [column names as each paste showed them], "kinds": {name: [kinds]}}.
+    (Older versions kept a single list.)"""
+    if isinstance(kept, list):
+        return {"lists": [kept], "kinds": {}}
+    return {"lists": [list(x) for x in kept.get("lists", [])],
+            "kinds": {k: list(v) for k, v in kept.get("kinds", {}).items()}}
+
+
+def learn(kept, columns, raw):
+    """The memory with one more paste whose names are all known. The website only shows the columns that have
+    a value, so each paste can show a different set of the template's columns: every set is kept."""
+    memory = memory_of(kept or {"lists": [], "kinds": {}})
+    columns = list(columns)
+    memory["lists"] = [x for x in memory["lists"] if not _within(x, columns)]      # a fuller set replaces it
+    if not any(_within(columns, x) for x in memory["lists"]):
+        memory["lists"].append(columns)
+    memory["lists"] = memory["lists"][-30:]
+    for i, name in enumerate(columns):
+        memory["kinds"][name] = sorted(set(memory["kinds"].get(name, [])) | column_kinds(raw, i))
+    return memory
+
+
+def merge(a, b):
+    """Two memories of the same template together (everyone's and this PC's)."""
+    a, b = memory_of(a), memory_of(b)
+    for columns in b["lists"]:
+        if not any(_within(columns, x) for x in a["lists"]):
+            a["lists"] = [x for x in a["lists"] if not _within(x, columns)] + [columns]
+    for name, kinds in b["kinds"].items():
+        a["kinds"][name] = sorted(set(a["kinds"].get(name, [])) | set(kinds))
+    return a
+
+
+def _within(small, big):
+    """All of `small`'s names appear in `big`, in the same order."""
+    it = iter(big)
+    return all(any(n == m for m in it) for n in small)
+
+
+def _fits(read, kept):
+    """A name read from a picture and a remembered one are the same: the picture may be cut short."""
+    a, b = read.lower().rstrip(" .…"), kept.lower()
+    return a == b or b.startswith(a)
+
+
+def _may_hold(name, kinds, memory, digits=True):
+    """Can a column named `name` hold values of these kinds? From what it held before (with `digits`, numbers of
+    the same size too), or (not known yet) from its name: a measurement or a code holds numbers or text, a defect
+    holds percentages or text ('No')."""
+    if not kinds:
+        return True
+    seen = memory["kinds"].get(name)
+    if not digits:
+        kinds, seen = {k.split(":")[0] for k in kinds}, seen and {k.split(":")[0] for k in seen}
+    if seen:
+        return kinds <= set(seen)
+    if name.lower() in NOT_DEFECTS or MEASURES.match(name):
+        return "%" not in kinds
+    return not any(k.startswith("num") for k in kinds)
+
+
+def match_layout(columns, raw, kept):
+    """Names for the pasted columns from the columns earlier pastes showed: each earlier set may be missing some
+    columns here (no value in any box), never adds or reorders them. A name is given only when every way of
+    lining the paste up with what was seen agrees on it, so a column that could be one of several stays unnamed
+    (to read from its picture or type in). Names read from the pictures stay, completed if they were cut short.
+    Returns (columns, whether any earlier set fits)."""
+    memory = memory_of(kept)
+    named, fitted = _match(columns, raw, memory, digits=True)
+    if not fitted:                                    # numbers of a size not seen before (a 10.2 °C): by kind only
+        named, fitted = _match(columns, raw, memory, digits=False)
+    return named, fitted
+
+
+def _match(columns, raw, memory, digits):
+    n = len(columns)
+    kinds = [column_kinds(raw, i) for i in range(n)]
+    options = [set() for _ in range(n)]
+    fitted = False
+    for names in memory["lists"]:
+        m = len(names)
+        if m < n:
+            continue
+        ok = [[_may_hold(names[j], kinds[i], memory, digits) and (not columns[i] or _fits(columns[i], names[j]))
+               for j in range(m)] for i in range(n)]
+        before = [[False] * m for _ in range(n)]             # column i can be names[j], with all before it placed
+        for i in range(n):
+            reachable = i == 0
+            for j in range(m):
+                before[i][j] = ok[i][j] and reachable
+                reachable = reachable or (i > 0 and before[i - 1][j])
+        after = [[False] * m for _ in range(n)]               # ... and all after it placed too
+        for i in range(n - 1, -1, -1):
+            reachable = i == n - 1
+            for j in range(m - 1, -1, -1):
+                after[i][j] = ok[i][j] and reachable
+                reachable = reachable or (i < n - 1 and after[i + 1][j])
+        if n and not any(before[n - 1]):
+            continue
+        fitted = True
+        for i in range(n):
+            options[i] |= {names[j] for j in range(m) if before[i][j] and after[i][j]}
+    named = []
+    for c, found in zip(columns, options):
+        named.append(next(iter(found)) if len(found) == 1 else c)
+    return named, fitted
 
 
 def fill(report):

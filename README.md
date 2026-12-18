@@ -63,6 +63,14 @@ is open.
   corrected (the website cuts long names short: 'Dry stem (slight mo'). Typed names win over the pictures next time. Once all are known, the column
   order is remembered for that website template ("Apples - Fresh Pride"), so the next paste, even from Excel where
   the pictures become `#VALUE!`, gets them by itself.
+  The website only shows the columns that have a value, so each paste of a template can show a different set:
+  every set is kept, with the kind of values each column held (%, text, numbers of so many digits). A paste is lined
+  up with those sets (any of their columns may be missing) and a column only gets a name when every way of lining
+  it up agrees, so an ambiguous one stays empty to read from its picture or type in, never a wrong name.
+  (`match_layout` in `remarks/report.py`.)
+  It's remembered per business partner too (two clients can have different columns under the same template
+  name), and a remembered order isn't used when its names don't suit the values (a measurement over percentages,
+  a defect over plain numbers): then the names are read from the pictures or typed in.
 - **Europe version of the website** (qcnew.dqualitysurvey.com): pasted the same way. Its column names are text and its
   defects come without the % sign (empty = not found), so every number column that isn't a measurement (brix,
   pressure, weight, photos, mark...: `MEASURES` in `remarks/report.py`) is taken as a defect.
