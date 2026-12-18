@@ -200,6 +200,17 @@ def find_species(text):
     return best[1] if best else None
 
 
+def species_that_wins(*texts):
+    """A species listed in species.json -> variety_wins whose words are in the product or variety, else None:
+    'Plums' + variety 'Metis' -> Cherry Plums (a fruit of its own, though suppliers list it under plums)."""
+    data = json.loads((DATA / "species.json").read_text(encoding="utf-8"))
+    joined = " " + " ".join(_simplify(" ".join(str(t or "") for t in texts))) + " "
+    for name in data.get("variety_wins", []):
+        if any(f" {w.lower()} " in joined for w in [name] + data["species"].get(name, [])):
+            return name
+    return None
+
+
 def species_from_variety(text):
     _, varieties, _, _ = _species_data()
     joined = " " + " ".join(_simplify(text)) + " "

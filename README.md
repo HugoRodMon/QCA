@@ -21,9 +21,9 @@ so each tab's rows can be pasted straight into the same tab.
 
 - Headings set the market (Shanghai → SH, Guangzhou → GZ, Gaobeidian → GBD, Jiaxing → JX; a new market is one
   line in `REGIONS` in `pricex/china.py`), the date (11-6, 11.7, 2026-11-7, or day first: 15-12-2026) and the product ("Chilean air-freight
-  cherries" → CHERRIES, AIR, CHILE; "Peru:3C" → PERU; "Domestic blueberries" → LAND; "old goods" → NEW = OLD).
+  cherries" → CHERRIES, AIR, CHILE; it's OCEAN unless the text says air; "Peru:3C" → PERU; "Domestic blueberries" → LAND; cherry plum / pluot / metis (heading or variety) → CHERRY PLUMS on the STONEFRUIT tab; "old goods" → NEW = OLD).
 - Each line: `seller/volume/brand/variety/weight/size price,...,how it sold`, as in the team's tutorial
-  ("Precios para digitar"): 1C = 20 pallets and OCEAN, pallets AIR; `2*2.5KG` / `2IN1` → 5 kg, CARTON 2 IN 1;
+  ("Precios para digitar"): 1C = 20 pallets and OCEAN; by sea with no quantity = 1C (orange), unless sold out; `2*2.5KG` / `2IN1` → 5 kg, CARTON 2 IN 1;
   avocados 4-5.6 kg CARTON, 10 kg PLASTIC; blueberries without a weight 1.5 kg; `20#22#120` = both sizes at 120;
   for cherries `2J/2JD/270` goes in the size just before the price (2JD); a range is its lower price
   (2500-2600 → 2500); the text after the prices is SOLD VOLUME. A line with two weights is split into two rows
@@ -269,6 +269,8 @@ instead of a pdf (so far: Kissao). The file name doesn't need the supplier: it's
 "Rambutans": ["rambutan", "rambutans"],
 ```
 
+A species listed under `variety_wins` wins over the product's own: "Plums" with variety "Metis" or "Pluot" →
+Cherry Plums.
 Products you never want go under `ignore`. Labels that belong in the TYPE column instead of the name go under
 `type_words` (e.g. `"fairtrade": "FAIRTRADE"`: "Fairtrade Limes" -> Limes with TYPE = FAIRTRADE).
 Codes a supplier uses instead of the variety name go under `variety_codes` (e.g. `"329-5": "Gem"`).

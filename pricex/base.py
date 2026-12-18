@@ -71,7 +71,7 @@ class Supplier:
             label = " ".join(str(x) for x in (raw, r.variety) if x).strip()
             if N.is_ignored(label):
                 continue
-            species = (N.find_species(raw) or N.species_from_variety(r.variety)
+            species = (N.species_that_wins(raw, r.variety) or N.find_species(raw) or N.species_from_variety(r.variety)
                        or N.species_from_variety(raw))
             if not species:
                 result.skipped.append(f"{label} ({r.origin}, {r.size}, €{r.price:g})")

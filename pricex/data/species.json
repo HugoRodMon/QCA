@@ -248,6 +248,15 @@
       "plantain",
       "plantains"
     ],
+    "Cherry Plums": [
+      "cherry plum",
+      "cherry plums",
+      "pluot",
+      "pluots",
+      "metis",
+      "kerspruim",
+      "kerspruimen"
+    ],
     "Plums": [
       "plum",
       "plums",
@@ -396,6 +405,10 @@
     "lente ui",
     "komkommer",
     "komkommers"
+  ],
+  "_help_variety_wins": "species whose words win over the product's species: 'Plums' with variety 'Metis' or 'Pluot' -> Cherry Plums.",
+  "variety_wins": [
+    "Cherry Plums"
   ],
   "_help_size_series": "size_series: the sizes that exist for a species, used to expand a range like '6-12' (mangoes: 6,7,8,9,10,12). Species without a series only expand 'a--b' ranges.",
   "size_series": {

@@ -33,7 +33,9 @@ REGIONS = {"shanghai": "SH", "上海": "SH", "guangzhou": "GZ", "广州": "GZ", 
 CODES = {"SH", "GZ", "GBD", "JX"}                    # the same markets as headings write them for short
 
 # product words in a heading -> (ITEM, sheet). The first that matches wins ('Cherry+Berry' is cherries).
+CHERRY_PLUMS = r"cherry ?plum|pluot|metis|樱桃李"
 ITEMS = [
+    (CHERRY_PLUMS, "CHERRY PLUMS", "STONEFRUIT"),     # before cherries and plums
     (r"cherr|车厘子|樱桃", "CHERRIES", "CHERRIES"),
     (r"blueberr|蓝莓", "BLUEBERRIES", "BLUEBERRY"),
     (r"mandarin|tangerine|murcott|nadorcott|柑|橘", "MANDARINS", "CITRUS"),
@@ -65,7 +67,7 @@ PROVINCES = {"云南": "YUNNAN", "四川": "SICHUAN", "山东": "SHANDONG", "辽
 AIR = r"(?i)\bair|空运"
 SEA = r"(?i)ocean|\bsea\b|shipping|海运"
 # a product heading starts with these, unless it says otherwise ('Chilean air-freight cherries', 'Domestic ...')
-ITEM_DEFAULTS = {"CHERRIES": ("AIR", "CHILE"), "BLUEBERRIES": ("OCEAN", "")}
+ITEM_DEFAULTS = {"CHERRIES": ("OCEAN", "CHILE"), "BLUEBERRIES": ("OCEAN", "")}
 # what a product's lines usually leave out (the team writes these themselves)
 DEFAULT_WEIGHT = {"BLUEBERRIES": 1.5}
 DEFAULT_PACKAGE = {"CHERRIES": "CARTON", "BLUEBERRIES": "Carton"}
@@ -83,6 +85,10 @@ SIZES = {
 MIX = r"MIX|不分规格|统价|统果|通货|ALL ?SIZES?"     # one price for every size
 NOISE = r"想定|不超|卖(?=\d)|(?<=\d)块|左右|约(?=\d)"   # 'expected', 'not over', 'sells at', 'yuan': not prices
 VOLUME = re.compile(rf"^({NUMBER})\s*([PC板件柜])\s*(.*)$", re.I)
+
+
+NO_VOLUME = "no volume (5P, 1C) in the line"
+CLEARED = re.compile(r"(?i)(?<!基本)清|sold ?out|\bcleared\b")      # all sold: its quantity isn't guessed
 
 
 @dataclass
@@ -258,7 +264,7 @@ def read_heading(line, state, year):
                 if state.get("item") != "CHERRIES":
                     state["transport"] = "OCEAN"
                 break
-        if re.search(AIR, line):
+        if re.search(AIR, line) and not re.search(SEA, line):
             state["transport"], found = "AIR", True
         elif re.search(SEA, line):
             state["transport"], found = "OCEAN", True
@@ -266,6 +272,8 @@ def read_heading(line, state, year):
             state["new"], found = "OLD", True
         elif re.search(r"(?i)\bnew goods\b|新货", line):
             state["new"], found = "", True
+    elif re.search(AIR, line) and not re.search(SEA, line):
+        state["transport"], found = "AIR", True        # '127 pallets of air-freighted cherries arrived...'
     return found
 
 
@@ -342,7 +350,7 @@ def read_general(parts, sheet, item, values, doubt):
         if m[3]:
             parts.insert(0, m[3])                  # '5PC&L': the next part was glued to the volume
     else:
-        notes.append("no volume (5P, 1C) in the line")
+        notes.append(NO_VOLUME)
     values["SELLER"] = seller
     values["VOLUME"] = volume
 
@@ -591,6 +599,8 @@ def parse_line(line, state):
     values = {"DATE": state.get("date"), "REGION": state.get("region"), "ITEM": item,
               "ORIGIN": state.get("origin") or "", "NEW": state.get("new", "")}
     box, notes = read_general(parts, sheet, item, values, doubt)
+    if sheet == "STONEFRUIT" and re.search(CHERRY_PLUMS, f"{values.get('BRAND')} {values.get('VARIETY')}", re.I):
+        values["ITEM"] = item = "CHERRY PLUMS"          # 'GLOBAL AG/CHERRY PLUM' under a plums heading
     checks += notes
     groups, words, problems = read_prices(prices, sheet)
     checks += problems
@@ -598,8 +608,8 @@ def parse_line(line, state):
     if not groups:
         return [], ["no price in it"]
     containers = values.pop("_containers", False)
-    # containers come by sea; pallets, unless the heading says otherwise, by air (tutorial)
-    values["TRANSPORT"] = "OCEAN" if containers else (state.get("transport") or "AIR")
+    # by sea, unless the text above the lines says air (containers are always by sea)
+    values["TRANSPORT"] = "OCEAN" if containers else (state.get("transport") or "OCEAN")
     if item == "BLUEBERRIES" and not containers and (values.get("ORIGIN") in PROVINCES.values()
                                                      or re.search(r"[一-鿿]", values.get("BRAND", ""))):
         values["TRANSPORT"] = "LAND"                  # Yunnan, Sichuan...: Chinese blueberries come by road
@@ -609,6 +619,10 @@ def parse_line(line, state):
     if re.search(r"[一-鿿]", values["SOLD VOLUME"]):
         values["SOLD VOLUME"] = values["SOLD VOLUME"].replace(",", "，")      # Chinese text: Chinese commas
     volume = values.pop("VOLUME")
+    if volume is None and NO_VOLUME in notes and values["TRANSPORT"] == "OCEAN" and not CLEARED.search(line):
+        volume = 20                                   # by sea and no quantity: one container
+        doubt.add("VOLUME")
+        checks[checks.index(NO_VOLUME)] = "no volume (5P, 1C) in the line: taken as one container (20 pallets)"
     if volume is not None:
         share = volume / len(groups)                  # one container, two weights: 10 pallets each
         values["VOLUME"] = int(share) if share.is_integer() else round(share, 2)
