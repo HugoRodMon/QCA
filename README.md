@@ -14,8 +14,9 @@ with Windows 11 and up-to-date Windows 10; if it's missing, the app says where t
 
 ## Loot (Price Extractor): China
 
-The switch next to the Price Extractor's title (**Europe | China**) opens the China side. It reads the cleaned
-WeChat market reports (the Word file the team makes from WeChat) and writes `China prices DD-MM-YYYY.xlsx` with a
+The switch next to the Price Extractor's title (**Europe | China**) opens the China side. It reads the WeChat
+market reports **as WeChat sends them** (pasted into the box, or a .txt dropped into it), and also the cleaned Word
+file the team used to make from WeChat, and writes `China prices DD-MM-YYYY.xlsx` with a
 tab per product (CHERRIES, BLUEBERRY, CITRUS...) in **the same columns as "PLANILLA PRECIOS PARA DIGITAR.xlsx"**,
 so each tab's rows can be pasted straight into the same tab.
 
@@ -28,9 +29,6 @@ so each tab's rows can be pasted straight into the same tab.
   for cherries `2J/2JD/270` goes in the size just before the price (2JD); a range is its lower price
   (2500-2600 → 2500); the text after the prices is SOLD VOLUME. A line with two weights is split into two rows
   that share the volume (1C → 10 + 10 pallets).
-- **The same offer once**: two lines giving the same offer (same market, date, product, origin, transport, brand,
-  variety, box, volume, sizes and prices) give one row; only the seller and the comment may be missing from one,
-  and the one with the seller wins (the comment of the other is kept if it has none). Different sellers: two rows.
 - **Colours**: red = the line doesn't say it (volume, weight, variety, a size without a price); orange = the app
   worked it out or corrected it (a tab inside a price, `10` read as 10P, a misspelt variety in `SPELLINGS`, the
   first name taken as the seller when there's no volume). Two offers in one paragraph (Shift+Enter) are two rows.
@@ -47,7 +45,22 @@ so each tab's rows can be pasted straight into the same tab.
   (15+ = 65, 18+ = 75); one price after several sizes is for all of them (`18+/20+/75`); other counts are
   listed to check. A size left before the first tab (`.../L25/15+/ ⇥ 18+/70/90`) is moved to the prices and
   listed to check; an empty part (`鹏升//2P`) is ignored.
-- **Highlights are kept**: a line highlighted in Word (text highlighter or shading, most of the line) comes out
+- **WeChat's own text** (the paste box): no tabs needed, so a clean line isn't orange for that. A seller on a line
+  of its own (`电白燕2C`, `港隆`, `东进 9C`) is the seller of the lines below it, till the next heading. Several
+  offers joined with `&` become a row each: `& BEAR/SANTINA/...` (new brand), `& PACIFIC RED/3JD/140` (new
+  variety, same brand and box), `& 2IN1/5KG/JD/130` (new box); they share the seller, the volume and the comment
+  at the end (`C&L`, `SANTINA&SWEET ARYANA`, `XLL&XLD/100` stay as they are). A line starting with `&` carries on
+  the line above. Lines without a price (关柜, 不动, 代卖, 未定价) are left out; the market's price ranges
+  (`Normal: ...`, 价格区间) too. No product heading but a cherry variety in the line (`*FECHA 18/12*` then
+  `CAOHUO/ALSU/SANTINA/...`): cherries, ITEM orange. Under `昨天下午` (yesterday afternoon) the date is the day
+  before the report's (orange). Stone fruit: the plain numbers after the weight are sizes (`9KG/48/52/150 56/140`),
+  a count after the seller is boxes (`佳果源/312/...`), and `WHITE NECTARINE` under a peach heading is NECTARINES.
+- **The same offer once**: a report forwarded twice gives each line once. Two groups sending the same offer (same
+  market, date, product, origin, transport, brand, variety, box, volume, sizes and prices) give one row; only the
+  seller and the comment may be missing from one, and the one with the seller wins (the comment of the other is
+  kept if it has none). Different sellers: two rows.
+- **Highlights are kept**: in the paste box, select text and press Highlight (or Ctrl+H; Remove highlight takes it
+  off): every row of that line comes out yellow in the Excel. A line highlighted in Word (text highlighter or shading, most of the line) comes out
   in the same colour on every row it becomes (a line split into two weights: both rows). Red cells stay red.
 - Code: `pricex/china.py`. The sheets' columns are in `pricex/data/china_sheets.json` and the varieties already
   used in each sheet in `pricex/data/china_varieties.json` (to split "FORTUNESWEET ARYANA" into brand and variety).
@@ -254,7 +267,9 @@ Command line alternative: `python extract.py "folder or files" -o "output folder
   own column if the final file already has one (e.g. Verdi plums `45/50`).
 - Pack sizes like `12x100`, `10x500gr` go to DETAIL; the size becomes `N/S`.
 - Empty variety becomes the species name. Species are written in plural (`Mangoes`, `Avocados`).
-- "By air", "RTE"... go to TYPE (or DETAIL, depending on what that supplier's final file does).
+- "By air", "RTE"... go to TYPE, always: when the supplier's final file has no TYPE column, the Excel adds it at
+  the end (yellow, new), so the columns before it stay where the final file has them. Four Seasons: the WhatsApp
+  text and the pdf price list ("WE OFFER YOU TODAY", price on the line below; "Expected", "P.O.R." left out).
 - Origins are written the way each final file does: codes (`RSA`, `BR`) or names (`South Africa`).
 
 ## Price lists sent as pictures

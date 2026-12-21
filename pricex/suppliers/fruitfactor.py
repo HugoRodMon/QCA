@@ -116,9 +116,8 @@ class Fruitfactor(Supplier):
                 box_pp=N.to_number(between("pp", "packing")),
                 packaging=N.packaging_from(between("packing", "weight")),
                 weight=N.parse_weight(between("weight", "grid")), size=size, price=cell["price"], not_final=cell.get("red", False),
-                detail=" ".join(v for v in (pack or size_pack, label_detail[0] if label_detail else "",
-                                            "By Air" if "by air" in type_.lower() else "") if v),
-                type=type_ if "by air" not in type_.lower() else ""))
+                detail=" ".join(v for v in (pack or size_pack, label_detail[0] if label_detail else "") if v),
+                type="By Air" if "by air" in type_.lower() else type_))       # the transport goes in TYPE
         return out
 
 

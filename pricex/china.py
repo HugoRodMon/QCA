@@ -1,7 +1,8 @@
-"""China prices: the cleaned WeChat market reports (Word files) split into the columns of the China sheets.
+"""China prices: the WeChat market reports split into the columns of the China sheets.
 
-The Word file is a list of headings and WeChat lines, as the team cleans them (see their tutorial,
-"Precios para digitar"):
+They come as WeChat's own text (pasted in the app or saved as .txt: no tabs, sellers on a line of their own
+('电白燕2C') or at the start of each line, several offers joined with '&', the same report forwarded twice) or as
+the Word file the team cleans (see their tutorial, "Precios para digitar"):
 
     Shanghai                                          <- market (REGION)
     2026/10/11 Shanghai Domestic Blueberries          <- date, and maybe the product
@@ -83,7 +84,7 @@ SIZES = {
     "_": r"\d{1,3}#|XL|\d?J{1,2}D{0,2}|\d?X{1,2}|A{1,3}|[SMLP]",
 }
 MIX = r"MIX|不分规格|统价|统果|通货|ALL ?SIZES?"     # one price for every size
-NOISE = r"想定|不超|卖(?=\d)|(?<=\d)块|左右|约(?=\d)"   # 'expected', 'not over', 'sells at', 'yuan': not prices
+NOISE = r"想定|不超|(?<!代)卖(?=\d)|(?<=\d)块|左右|约(?=\d)"   # 'expected', 'not over', 'sells at', 'yuan': not prices
 VOLUME = re.compile(rf"^({NUMBER})\s*([PC板件柜])\s*(.*)$", re.I)
 
 
@@ -208,7 +209,7 @@ def read_date(line, year):
     elif m := re.search(rf"(?<![\d.])(\d{{1,2}})[-./](\d{{1,2}})[-./](\d{{4,5}}|{year % 100})(?!\d)", line):
         day, month = int(m[1]), int(m[2])
         said = int(m[3]) if re.fullmatch(r"20\d\d", m[3]) else None
-    elif m := re.search(r"(?<![\d.*])(\d{1,2})[-./月](\d{1,2})(?!\d)(?!\s*(?:KG|G\b))", line, re.I):
+    elif m := re.search(r"(?<![\d.*贵涨跌价元块高低宜])(\d{1,2})[-./月](\d{1,2})(?!\d)(?!\s*(?:KG|G\b|[元块]))", line, re.I):
         month, day = int(m[1]), int(m[2])                  # no year: month first, unless it can't be
     else:
         return None
@@ -240,17 +241,23 @@ def read_heading(line, state, year):
         region = REGIONS[close[0]] if close else None
     if region and len(line) <= 70:
         if region != state.get("region") or re.fullmatch(r"[a-zA-Z ]+", line.strip()):
-            for k in ("item", "sheet", "transport", "origin", "new"):     # a new market's report starts over
+            for k in ("item", "sheet", "transport", "origin", "new", "guessed"):   # a new market's report starts over
                 state.pop(k, None)
         state["region"] = region
         found = True
     day = read_date(line, year) if len(line) <= 80 else None
     if day:
         state["date"], found = day, True
+        state.pop("yesterday", None)
+    elif len(line) <= 30 and re.search(r"(?i)昨天|昨日|yesterday", line) and state.get("date") \
+            and not state.get("yesterday"):
+        state["date"] -= timedelta(days=1)            # '昨天下午: 14C': the offers below are the day before's
+        state["yesterday"], found = True, True
     for rx, item, sheet in ITEMS:
         if re.search(rx, low):
             transport, origin = ITEM_DEFAULTS.get(item, ("", ""))
             state.update(item=item, sheet=sheet, new="", transport=transport, origin=origin)
+            state.pop("guessed", None)
             found = True
             break
     if len(line) <= 80:
@@ -332,6 +339,11 @@ def read_general(parts, sheet, item, values, doubt):
                 doubt.add("VOLUME")
                 notes.append("the volume has no unit: taken as pallets")
                 break
+    if sheet != "CHERRIES":                        # '佳果源/312/TOP CROP/...', '合生/416件/...': boxes
+        for i in range(min(2, len(parts) - 2)):
+            if re.fullmatch(r"\d{2,4}\s*件?", parts[i].strip()):
+                notes.append(f"the volume is in boxes ({parts.pop(i).strip().rstrip('件')}件), not pallets: left empty")
+                break
     if parts and not VOLUME.match(parts[0]):
         if len(parts) > 1 and VOLUME.match(parts[1]):
             seller = parts.pop(0)
@@ -402,6 +414,11 @@ def read_general(parts, sheet, item, values, doubt):
             words[-2:] = [" / ".join(words[-2:])]                # 'CUECA/SANTINA/LAPINS': two varieties in one box
             doubt.add("VARIETY")
             notes.append("two varieties in the line: both kept in VARIETY")
+        if (len(words) == 2 and not seller and volume is None and words[1].upper() not in known
+                and not difflib.get_close_matches(words[1].upper(), known, n=1, cutoff=0.8)):
+            values["SELLER"] = seller = words.pop(0)             # 'YIJING/GRIN GROUP/2JD/...': no variety
+            doubt.add("SELLER")
+            notes.append("the first name taken as the seller (no variety in the line)")
         if len(words) == 3 and not seller and volume is None:    # 'HUASHENG/LOS OLMOS/SANTINA/...': no volume
             values["SELLER"] = seller = words.pop(0)             # between them, but the seller still comes first
             doubt.add("SELLER")
@@ -435,9 +452,12 @@ def prices_start(parts, sheet):
     """Where the sizes and prices start among a line's '/' parts (for a line without its tabs), or None."""
     rx = re.compile(rf"^(?:{_size_rx(sheet)}|{MIX})\s*(?:[#/+]?\s*{RANGE})?[一-鿿]*$", re.I)
     for i, p in enumerate(parts):
-        first = re.split(r"[,\s]", p.strip())[0].upper()
+        first = re.split(r"[,\s&]|-(?=\d?[JXL])", p.strip())[0].upper()
         if i >= 1 and first and rx.match(first) and not re.fullmatch(r"\d?IN1|\d+(?:\.\d+)?(?:KG|G)", first):
             return i
+        if (i >= 1 and sheet not in ("CHERRIES", "BLUEBERRY") and box_weight(parts[i - 1].strip(), sheet)
+                and re.match(r"\d{2,3}(?:\s|$)", p.strip())):
+            return i                              # '.../9KG/48/52/150 56/140': counts after the weight
     return None
 
 
@@ -462,6 +482,7 @@ def read_prices(text, sheet):
 
     groups = [{"weight": None, "in_one": 1, "prices": {}}]
     comment, problems, pending = [], [], []
+    after_word = False                                    # the last thing read was a word of the comment
     joined = 0                                            # how many of the last sizes were joined with '&'
 
     def give(price_text):
@@ -512,7 +533,7 @@ def read_prices(text, sheet):
             e = e.strip()
             if not e:
                 continue
-            w = box_weight(e, sheet)
+            w = box_weight(e.lstrip("&").strip(), sheet)
             if w:                                         # a second weight: another row ('4KG ... /10KG ...')
                 if groups[-1]["prices"]:
                     groups.append({"weight": None, "in_one": 1, "prices": {}})
@@ -529,9 +550,10 @@ def read_prices(text, sheet):
             if size and not price and tail:               # 'MOVE', 'LEFT': words, not a size
                 size = None
                 price, tail = None, e
-            if not size and price and tail and not pending:
-                comment.append(e)                         # '17P', '0.5C': how it sold
+            if not size and price and (tail or after_word) and not pending:
+                comment.append(e)                         # '17P', '0.5C': how it sold; 'sold 9'
                 continue
+            after_word = False
             if size:
                 pending.append(size.rstrip("#+"))
             if price:
@@ -547,6 +569,7 @@ def read_prices(text, sheet):
             tail = re.sub(r"^拆[,]?", "", tail).strip()
             if tail:
                 comment.append(tail)
+                after_word = not price and not size
     groups = [g for g in groups if g["prices"]]
     if pending and groups:                                # 'XL/120,LD/': the line ends without LD's price
         groups[-1]["unpriced"] = pending
@@ -559,13 +582,25 @@ def read_prices(text, sheet):
 def parse_line(line, state):
     """One WeChat line -> ([Row], [what to check]). No rows: the list says why."""
     sheet, item = state.get("sheet"), state.get("item")
+    doubt, checks = set(), []
     if not sheet:
-        return [], ["no product heading above it (cherries, blueberries, oranges...)"]
+        cherries = set(VARIETIES["CHERRIES"]) | set(SPELLINGS["CHERRIES"])
+        if not any(p.strip().upper() in cherries for p in re.split(r"[/&\t]", normalise(line))):
+            return [], ["no product heading above it (cherries, blueberries, oranges...)"]
+        # '*FECHA 18/12*' and then 'CAOHUO/ALSU/SANTINA/JD/2KG/50': Santina is a cherry
+        transport, origin = ITEM_DEFAULTS["CHERRIES"]       # the lines after it too, till the next heading
+        state.update(sheet="CHERRIES", item="CHERRIES", transport=transport, origin=origin, guessed=True)
+        sheet = item = "CHERRIES"
+    if state.get("guessed"):
+        doubt.add("ITEM")
+        checks.append("no product heading above it: taken as cherries from the variety")
+    if state.get("yesterday"):
+        doubt.add("DATE")
+        checks.append("under 'yesterday': dated the day before the report")
     tidy, moved = tidy_line(normalise(line), sheet)
     segments = [s.strip(" /") if i else s.strip() for i, s in enumerate(tidy.split("\t")) if s.strip()]
-    checks = [f"{what}: put right, check the prices" for what in moved]
+    checks += [f"{what}: put right, check the prices" for what in moved]
     guessed = bool(moved)                         # the prices were put together by guessing: coloured to check
-    doubt = set()
 
     # the team's layout: general TAB sizes and prices TAB comment. Without the tabs, find where prices start.
     general, prices, comment = segments[0], (segments[1] if len(segments) > 1 else ""), " ".join(segments[2:])
@@ -589,9 +624,10 @@ def parse_line(line, state):
         comment = " ".join(x for x in (prices, comment) if x)
         prices = "/".join(parts[start:])
         parts = parts[:start]
-        checks.append("no tab before the prices: split by guessing, check the row" if len(segments) > 1
-                      else "no tabs in this line: split by guessing, check the row")
-        guessed = True
+        if len(segments) > 1 or not state.get("plain"):
+            checks.append("no tab before the prices: split by guessing, check the row" if len(segments) > 1
+                          else "no tabs in this line: split by guessing, check the row")
+            guessed = True                            # WeChat's own text has no tabs: that's no reason to check
     elif start is not None and start < len(parts) - 1:
         checks.append("prices before the first tab too: check the row")
         guessed = True
@@ -599,8 +635,16 @@ def parse_line(line, state):
     values = {"DATE": state.get("date"), "REGION": state.get("region"), "ITEM": item,
               "ORIGIN": state.get("origin") or "", "NEW": state.get("new", "")}
     box, notes = read_general(parts, sheet, item, values, doubt)
-    if sheet == "STONEFRUIT" and re.search(CHERRY_PLUMS, f"{values.get('BRAND')} {values.get('VARIETY')}", re.I):
-        values["ITEM"] = item = "CHERRY PLUMS"          # 'GLOBAL AG/CHERRY PLUM' under a plums heading
+    if not values.get("SELLER") and state.get("seller"):
+        values["SELLER"] = state["seller"]            # from the seller's line above ('电白燕2C')
+    if sheet == "STONEFRUIT":
+        names = f"{values.get('BRAND')} {values.get('VARIETY')}".lower()
+        said = next((it for rx, it, sh in ITEMS if sh == "STONEFRUIT" and re.search(rx, names)), None)
+        if said and said != item:                     # 'WHITE NECTARINE' under a peach heading
+            values["ITEM"] = item = said
+            if said != "CHERRY PLUMS":
+                doubt.add("ITEM")
+                checks.append(f"the name says {said.lower()}: taken as {said.lower()}")
     checks += notes
     groups, words, problems = read_prices(prices, sheet)
     checks += problems
@@ -695,6 +739,101 @@ def parse_line(line, state):
     return rows, checks
 
 
+def split_offers(line, sheet):
+    """'4C/KING FISHER/SANTINA/5KG/XLD/70 & BEAR/SANTINA/2IN1/5KG/JD/150' -> the offers in a line without tabs,
+    at each '&' that comes after a price ('C&L', 'SANTINA&SWEET ARYANA', 'XLL&XLD/100' stay as they are)."""
+    text = normalise(line)
+    if "&" not in text or "\t" in text:
+        return [text]
+    size = _size_rx(sheet)
+    priced = re.compile(rf"(?:{size}|{MIX})\s*[/#]?\s*\d{{2,}}", re.I)
+    pieces, start = [], 0
+    for m in re.finditer(r"\s*&\s*", text):
+        before, after = text[start:m.start()], text[m.end():].lstrip("/ ")
+        if not priced.search(before) or not after:
+            continue
+        if re.search(rf"(?:^|[/,\s])(?:{size})$", before, re.I) and re.match(rf"(?:{size})(?:[/#,\s\d]|$)", after, re.I):
+            continue                                  # '2JD&2JDD/230': two sizes at one price
+        pieces.append(before.strip(" ,/"))
+        start = m.end()
+    pieces.append(text[start:].strip(" ,/"))
+    return pieces
+
+
+def parse_offers(line, state):
+    """A line that may hold several offers joined with '&' -> ([Row], [what to check]), as parse_line. The later
+    offers take the seller and the volume from the first (shared between all the rows), and what they leave out
+    of brand, variety and weight: '& BEAR/SANTINA/...' (new brand), '& PACIFIC RED/3JD/140' (new variety),
+    '& 2IN1/5KG/JD/130' (new box). The comment at the end is for all of them."""
+    sheet = state.get("sheet") or "CHERRIES"
+    pieces = split_offers(line, sheet)
+    if len(pieces) == 1:
+        return parse_line(line, state)
+    rows, checks = parse_line(pieces[0], state)
+    if not rows:
+        return rows, checks
+    sheet = rows[0].sheet
+    headings = SHEETS[sheet]
+    first = rows[0].values
+    brand, variety = first.get(column(headings, "BRAND"), ""), first.get(column(headings, "VARIETY"), "")
+    parts0 = [x.strip() for x in tidy_line(normalise(pieces[0]), sheet)[0].split("/")]
+    box = [x for x in parts0[:prices_start(parts0, sheet) or len(parts0)]
+           if box_weight(x, sheet) or re.fullmatch(r"(?i)\dI?N1", x)]
+    known = set(VARIETIES.get(sheet, [])) | set(SPELLINGS.get(sheet, {}))
+    counts = [len(rows)]
+    checks = list(checks or [])
+    for piece in pieces[1:]:
+        parts = [x.strip() for x in tidy_line(piece, sheet)[0].split("/")]
+        at = next((i for i, x in enumerate(parts) if box_weight(x, sheet) or re.fullmatch(r"(?i)\dI?N1", x)
+                   or prices_start(["-"] + parts[i:], sheet) == 1), len(parts))
+        names, rest = parts[:at], parts[at:]
+        if not names:
+            names = [brand, variety]
+        elif len(names) == 1:
+            names = [brand, names[0]] if names[0].upper() in known else [names[0], variety]
+        if not any(box_weight(x, sheet) or re.fullmatch(r"(?i)\dI?N1", x) for x in rest[:2]):
+            rest = box + rest
+        more, why = parse_line("/".join(["1C"] + [n for n in names if n] + rest), state)
+        if not more:
+            if why:
+                checks.append(f"'{piece}' not read: {'; '.join(why)}")
+            continue
+        checks += [c for c in (why or []) if c not in checks]
+        rows += more
+        counts.append(len(more))
+    seller, sold, vol = (column(headings, n) for n in ("SELLER", "SOLD VOLUME", "VOLUME"))
+    total = sum(first.get(vol) or 0 for first in (r.values for r in rows[:counts[0]])) or None
+    comment = next((r.values.get(sold) for r in reversed(rows) if r.values.get(sold)), None)
+    for r in rows:
+        if first.get(seller):
+            r.values[seller] = first[seller]
+        if comment and not r.values.get(sold):
+            r.values[sold] = comment
+        if total is not None:
+            share = total / len(rows)
+            r.values[vol] = int(share) if float(share).is_integer() else round(share, 2)
+        r.red.discard(vol) if total is not None else r.red.add(vol)
+        r.check.discard(vol)
+        r.check |= rows[0].check & {vol}
+    return rows, checks
+
+
+# '电白燕2C', '港隆', '东进 9C' on a line of its own: the seller (and its containers) of the lines below
+SELLER_HEADING = re.compile(r"^([一-鿿]{2,6})\s*(?:\d+(?:\.\d+)?\s*C)?$", re.I)
+NOT_SELLER = r"午|早|晚|市|天|日|货|柜|价|行情|报|今|昨|新开"
+
+
+REFERENCE = re.compile(r"(?i)^\s*(?:normal|reference|参考价?|价格区间|行情价?)\s*:")
+
+
+def says_a_price(line):
+    """Whether a line has a number that could be a price, once its volume, weights and sizes are taken out."""
+    t = normalise(line).upper()
+    t = re.sub(rf"{NUMBER}\s*[*X]?\s*(?:{NUMBER})?\s*K\s*G?", " ", t)
+    t = re.sub(rf"{NUMBER}\s*[PC板件柜]|\dI?N1|\d?J{{1,2}}[DL]{{0,2}}D?|{NUMBER}D\b|[A-Z]{{3,4}}\d{{6,7}}", " ", t)
+    return bool(re.search(r"\d{2,}", t))
+
+
 # ---------------------------------------------------------------- columns
 
 FIRST_COLUMNS = {"DATE": "DATE", "REGION": "REGION", "ITEM": "ITEM", "TRANSPORT": "TRANS", "ORIGIN": "ORIGIN",
@@ -760,6 +899,50 @@ def size_column(headings, size, sheet, white=False):
 
 # ---------------------------------------------------------------- the whole file
 
+HIGHLIGHT = "FFFF00"                          # a line highlighted in the paste box: Word's yellow
+
+
+def text_lines(text):
+    """WeChat text as copied (pasted in the app or saved as .txt) -> [(line, None)], the way the Word file's
+    paragraphs come. A line starting with '&' carries on the offer above it ('&5KG/XLD/80'), so it's joined to
+    it; the '�' WeChat leaves where it cut a long message goes."""
+    return join_lines([(x, None) for x in str(text).replace("\r\n", "\n").replace("\r", "\n").split("\n")])
+
+
+def join_lines(lines):
+    """[(line, highlight)] -> the same with each '&...' line joined to the offer above it (highlighted if
+    either part was) and WeChat's '�' taken out."""
+    out = []
+    for raw, colour in lines:
+        line = str(raw).replace("\ufffd", "").strip(" \u3000")
+        if re.match(r"^\s*&", line) and out and out[-1][0].strip() and is_price_line(out[-1][0].strip()):
+            before, was = out[-1]
+            out[-1] = (before.rstrip(" ,，/") + " " + line.strip(), was or colour)
+            continue
+        out.append((line, colour))
+    return out
+
+
+def extract(path, year=None):
+    """A Word file (or a .txt of WeChat text) -> Report."""
+    if Path(path).suffix.lower() == ".txt":
+        return extract_lines(text_lines(read_txt(path)), year, plain=True)
+    return extract_lines(read_paragraphs(path), year)
+
+
+def read_txt(path):
+    """A .txt file's text: UTF-8 (as WeChat's text is saved), else the Chinese Windows encoding."""
+    data = Path(path).read_bytes()
+    for encoding in ("utf-8-sig", "utf-16", "gb18030"):
+        try:
+            text = data.decode(encoding)
+            if encoding != "utf-16" or data[:2] in (b"\xff\xfe", b"\xfe\xff"):
+                return text
+        except UnicodeDecodeError:
+            continue
+    return data.decode("utf-8", "replace")
+
+
 def same_offer(a, b):
     """Two rows are the same offer (another group sent it too) when everything but the seller and the comment
     is the same, and the sellers are the same or one of them doesn't say it."""
@@ -771,21 +954,33 @@ def same_offer(a, b):
     return rest(a) == rest(b) and (sa == sb or not sa or not sb)
 
 
-def extract(path, year=None):
+def extract_lines(lines, year=None, plain=False):
+    """[(line, highlight colour or None)] -> Report: headings set the market, date and product of the
+    offers under them; each offer becomes its rows. plain: WeChat's text as it comes (no tabs to expect)."""
     year = year or date.today().year
-    report, state = Report(), {}
-    for raw, highlight in read_paragraphs(path):
+    report, state = Report(), {"plain": plain}
+    seen = {}                                         # the same report pasted twice: its lines -> their rows
+    for raw, highlight in lines:
         line = raw.strip()
         if not line.strip():
             continue
         if is_price_line(line):
-            rows, checks = parse_line(line, state)
+            if REFERENCE.match(normalise(line)):
+                continue                              # 'Normal: SANTINA/2IN1/JD140-160': the market's range
+            key = (normalise(line), *(str(state.get(k)) for k in ("date", "region", "item", "transport", "new")))
+            if key in seen:
+                for row in seen[key]:
+                    row.highlight = row.highlight or highlight
+                continue                              # the very same line again (forwarded twice): once
+            rows, checks = parse_offers(line, state)
+            seen[key] = rows or []
             shown = line.replace("\t", " ⇥ ")
             if checks is None:
                 continue                              # e.g. an 'all sizes' stone fruit price: not typed
             if not rows:
-                report.unread.append((shown, "; ".join(checks)))
-                continue
+                if says_a_price(line):
+                    report.unread.append((shown, "; ".join(checks)))
+                continue                              # no price in it (closed, consigned): left out
             kept = 0
             for row in rows:
                 row.highlight = highlight             # highlighted in Word: every row it becomes stays so
@@ -814,7 +1009,11 @@ def extract(path, year=None):
             elif checks:
                 report.notes.append((shown, "; ".join(checks)))
         else:
-            read_heading(normalise(line), state, year)
+            text = normalise(line)
+            if read_heading(text, state, year):
+                state.pop("seller", None)
+            elif state.get("item") and (m := SELLER_HEADING.match(text)) and not re.search(NOT_SELLER, m[1]):
+                state["seller"] = m[1]                # '电白燕2C': the seller of the offers below it
     return report
 
 

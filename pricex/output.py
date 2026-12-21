@@ -39,6 +39,15 @@ def safe_title(name):
     return re.sub(r"[\[\]:*?/\\]", "-", name)[:31]
 
 
+def with_type(headers, rows):
+    """The transport ('By Air') goes in TYPE: a layout without that column gets it at the end (marked new), so
+    the columns before it stay where the final file has them. Returns the column's number if added, else None."""
+    if any(h.strip().upper() == "TYPE" for h in headers) or not any(r.type for r in rows):
+        return None
+    headers.append("TYPE")
+    return len(headers)
+
+
 def _finish(ws, n_cols, new_cols=()):
     for c in ws[1]:
         c.font = BOLD
@@ -55,7 +64,8 @@ def _finish(ws, n_cols, new_cols=()):
 # ---------------------------------------------------------------- long (one row per size)
 
 def write_long_sheet(wb, supplier, results, tpl):
-    headers = next(iter(tpl["sheets"].values())) if tpl else DEFAULT_COLUMNS
+    headers = list(next(iter(tpl["sheets"].values())) if tpl else DEFAULT_COLUMNS)
+    added = with_type(headers, [r for res in results for r in res.rows])
     ws = wb.create_sheet(safe_title(supplier.name))
     ws.append(headers)
     n = 0
@@ -74,7 +84,7 @@ def write_long_sheet(wb, supplier, results, tpl):
             for i, h in enumerate(headers, 1):  # filled with a default: red too, to check
                 if h.strip().upper() in r.guessed:
                     ws.cell(ws.max_row, i).fill = SUSPECT
-    _finish(ws, len(headers))
+    _finish(ws, len(headers), {added} if added else ())
     return n
 
 
@@ -120,7 +130,7 @@ def write_wide_file(path, supplier, results, tpl):
         out_rows = []
         index = {}
         for date, r in groups[sheet]:
-            key = (date,) + tuple(str(value(r, h, date)) for h in base if h.strip().upper() != "DATE")
+            key = (date, r.type) + tuple(str(value(r, h, date)) for h in base if h.strip().upper() != "DATE")
             k = size_key(r.size)
             if k not in size_cols and r.group and size_key(r.group) in size_cols:
                 k = size_key(r.group)                 # the final file has a "45/50" column: keep it grouped
@@ -141,6 +151,10 @@ def write_wide_file(path, supplier, results, tpl):
             if r.flag:
                 target.setdefault("flags", set()).add(k)
 
+        added = with_type(headers, [r for _, r in groups[sheet]])
+        if added:
+            new_cols.add(added)
+            notes.append(f"{sheet}: new column TYPE (By Air...)")
         ws = wb.create_sheet(safe_title(sheet))
         ws.append(headers)
         for t in out_rows:
