@@ -54,7 +54,27 @@ so each tab's rows can be pasted straight into the same tab.
   (`Normal: ...`, 价格区间) too. No product heading but a cherry variety in the line (`*FECHA 18/12*` then
   `CAOHUO/ALSU/SANTINA/...`): cherries, ITEM orange. Under `昨天下午` (yesterday afternoon) the date is the day
   before the report's (orange). Stone fruit: the plain numbers after the weight are sizes (`9KG/48/52/150 56/140`),
-  a count after the seller is boxes (`佳果源/312/...`), and `WHITE NECTARINE` under a peach heading is NECTARINES.
+  a count after the seller is boxes (`佳果源/312/...`), and `WHITE NECTARINE` under a peach heading is NECTARINES
+  (so are CLARISS and LUCIANA). A size with a B is class 2: `20B160` = size 20 at 160, CLASS `CLASS 2` (a row of its own if the
+  line also has class 1 sizes). An `&` offer that says its own volume (`&1P/DELECTA/...`) keeps it.
+  Cherries: SJD is 2JD and PD is 3JD (orange); `2合1/5公斤` is 2IN1/5KG; an offer with no weight
+  (`华东/RED PIG/SANTINA/2N1/2JD/190开`) is read too; the market's summaries (`好货二合一：...SJD220-230，PD290-300`,
+  `Good quality: ...`) are left out with the price ranges. Counts like `整柜21C+散货136P=27.8C` are never a date.
+- **Brands, varieties and `&`** (cherries): a line needs a brand and a variety; without one it's left out and listed
+  (`1C/GOLDEN WHEEL/2.5KG/JD/70-75`; MIX is no variety). The market's own prices are left out without a word:
+  lines with a variety but no brand, seller or volume, and those under `大行情集中开价`, `参考价格`, `价格区间`.
+  `ROYAL DAWN&SANTINA`, `SANTINA&LORENZ` (two varieties) and `DRAGON&SAN CLEMENTE` (two brands) give a row each
+  (`C&L` stays one: names of 3 letters or more are split); a variety written twice (`SANTINA/SANTINA`) is kept
+  once. `SAN`, `SANTIN`, `SNTINA`, `SANTIMA`... are SANTINA (orange, with a note). No weight and no `2IN1`: 2.5 kg carton (orange); no
+  volume: one container, 20 pallets (orange), sold out or not. `&` before a box after sizes is a new offer
+  (`.../4JD&5KG/XLD/70`); with no sizes before it, a slip (`.../LAPINS/&2×2.5KG/...`).
+  `&` starts a new offer after a price or once the box is said (`.../2IN1/5KG/,代卖 & LAPINS/...`); an offer
+  without a price still takes its share. The volume and the pallets sold in the comment are shared equally
+  (`1C ... 走13P`, two offers: 10 pallets and `走6.5P` each). A container number (`MSGU9305779/`) and a stray
+  number before the seller (`160/广恒/1C/...`) are left out; a variety among the sizes is still the variety;
+  `2NI1` is 2IN1, `2IN1/5/` is 5 kg, a crate word with no other brand is the brand (`&胶框/SANTINA/10KG`),
+  `PREMIUM` first is the brand. `2J-4J all size 50` puts 50 in 2J, 3J and 4J; `0.5C` after the sizes is how
+  it sold, not a price; one size priced twice keeps the first (orange). Brands and varieties are in capitals.
 - **The same offer once**: a report forwarded twice gives each line once. Two groups sending the same offer (same
   market, date, product, origin, transport, brand, variety, box, volume, sizes and prices) give one row; only the
   seller and the comment may be missing from one, and the one with the seller wins (the comment of the other is
