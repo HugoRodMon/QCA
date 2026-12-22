@@ -147,7 +147,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     marksEl.innerHTML = `<div class="card-head"><div class="card-title">Marks — ${esc(m.client)}, ${esc(m.template)}</div>
         <button class="btn btn-small" data-a="copy-marks" title="Brand type and marks of every box, to paste in Excel">Copy marks</button></div>
       ${m.notes.length ? `<div class="banner warn" style="margin:12px 16px 0">${m.notes.map(esc).join('<br>')}</div>` : ''}
-      <div class="muted small" style="padding:10px 16px 8px">3 complies · 2 partially complies · 1 does not comply. Point at a mark to see its % and tolerance.</div>
+      <div class="muted small" style="padding:10px 16px 8px">3 complies · 2 partially complies · 1 does not comply. Point at a mark to see its % and where the 2 and the 1 start.</div>
       <div class="rm-scroll rm-marks"><table class="rm-grid"><tr><th class="rm-n">#</th><th>Variety</th><th>Brand</th><th>Brand type</th>${head}</tr>${body}</table></div>`;
     marksEl.querySelector('.rm-scroll').scrollLeft = left;
   }

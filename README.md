@@ -148,7 +148,7 @@ is open.
 - **Marks per box** (Reina Sur, "Cherries - Destination" template only): a table with each box's brand type (Premium,
   Cat 1 or STD: the tolerances used, from its brand) and a mark per defect plus Sum QC and Sum CD, ready to copy. The
   comment of each box comes in *Box remarks* (a box line template, if any, is added after it), and the Q / C tags of
-  its defects come from the tolerances. 3 = nothing found, 2 = up to the tolerance, 1 = over it; the comment takes the lowest
+  its defects come from the tolerances. Each defect has the % where a 2 starts and the % where a 1 starts (8 and 12: 7.9% is a 3, 8% a 2, 12% a 1; 0 = anything found is a 1); the comment takes the lowest
   mark. Quality or condition is column A of the sheet's "Tolerancias" (insect injuries, dry stem and slight pitting
   are condition); soft fruit and sensitive are marked on their own, in neither sum; odd taste has no tolerance. A brand not in the list is marked with STD and shown in red. The
   rules are in `remarks/data/marks.json` (`remarks/marks.py` works them out); another client is one more entry there.

@@ -1,7 +1,8 @@
 """Marks per box from a client's tolerances (data/marks.json): 3 complies, 2 partially, 1 does not comply.
 
 From the team's sheet 'Tolerancia reina sur.xlsx' ('Se mira'). The brand on the box says which level of tolerances
-it's packed under (Premium, Cat 1, STD). Each defect: nothing found = 3, up to its tolerance = 2, over it = 1; the
+it's packed under (Premium, Cat 1, STD). Each defect has the % where mark 2 starts and the % where mark 1 starts
+(8 and 12: under 8 = 3, from 8 to 11.99 = 2, 12 or more = 1; 0 and 0: anything found = 1); the
 sums of the quality and of the condition defects get a mark the same way. The comment takes the lowest mark of all
 and names the defects with the lowest mark. A defect without a tolerance (odd taste) always gets a 3.
 """
@@ -40,14 +41,20 @@ def groups_of(report, rules):
 
 
 def percent(v):
-    """0.6 -> '0,6%', 19 -> '19,0%', as the team's sheet writes them."""
-    return f"{math.floor(v * 10 + 0.5 + 1e-9) / 10:.1f}".replace(".", ",") + "%"
+    """0.6 -> '0.6%', 19 -> '19.0%' (the team's sheet writes a comma; they want a dot here)."""
+    return f"{math.floor(v * 10 + 0.5 + 1e-9) / 10:.1f}%"
 
 
-def mark(v, tolerance):
-    if v is None or tolerance is None or v <= 0:
+def mark(v, starts):
+    """starts: [% where mark 2 starts, % where mark 1 starts], or None (no tolerance)."""
+    if v is None or starts is None or v <= 0:
         return 3
-    return 2 if v <= tolerance else 1
+    return 1 if v >= starts[1] else 2 if v >= starts[0] else 3
+
+
+def _ranges(starts):
+    two, one = starts
+    return " (any is a 1)" if not one else f" (2 from {two}%, 1 from {one}%)"
 
 
 def _joined(items):
@@ -89,7 +96,7 @@ def compute(report, rules):
             "level": level or rules["unknown_brand_level"], "known": bool(level),
             "marks": [marks[n] for n in names + sums], "lowest": lowest, "comment": comment,
             "details": [("not found" if not found[n] else percent(found[n])) +
-                        (" (no tolerance)" if tolerance[n] is None else f" (tolerance {tolerance[n]}%)") for n in names + sums]})
+                        (" (no tolerance)" if tolerance[n] is None else _ranges(tolerance[n])) for n in names + sums]})
     notes = []
     if unknown:
         notes.append(f"Brand not in the tolerances: {', '.join(unknown)}. Marked with {rules['unknown_brand_level']}: check it.")
