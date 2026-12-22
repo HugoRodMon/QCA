@@ -345,6 +345,17 @@ body.dragging .files-card { border-color: var(--accent); }
 .rm-grid td.rm-calc { background: var(--accent-tint); color: var(--accent-text); }
 .rm-grid th.rm-calc { color: var(--accent-text); }
 
+/* Draft: marks per box (Reina Sur cherries) */
+.rm-marks { max-height: 420px; }
+.rm-grid th.rm-mark-head { height: 128px; padding: 6px 4px; vertical-align: bottom; text-align: center; }
+.rm-mark-head span { writing-mode: vertical-rl; transform: rotate(180deg); }
+.rm-grid td.rm-mark { text-align: center; padding: 4px 6px; font-family: var(--mono); }
+.rm-mark-3 { color: var(--dim); }
+.rm-mark-2, .rm-grid td.rm-mark-2 { background: var(--warn-bg); color: var(--warn-text); font-weight: 700; }
+.rm-mark-1, .rm-grid td.rm-mark-1 { background: var(--bad-bg); color: var(--bad-text); font-weight: 700; }
+.rm-grid .rm-mark-sum { border-left: 2px solid var(--border-field); }
+.rm-mark-tag { font: 700 11px var(--mono); padding: 1px 6px; border-radius: 4px; flex-shrink: 0; }
+
 /* Harvest: count fruit | read pressure */
 .tool[hidden] { display: none; }
 .hv-switch { margin: 8px 0 6px; }

@@ -1,0 +1,46 @@
+[
+ {
+  "client": "Reina Sur",
+  "template": "Cherries - Destination",
+  "product": "Cherries",
+  "levels": ["Premium", "Cat 1", "STD"],
+  "unknown_brand_level": "STD",
+  "brands": {
+    "Don Pablo": "Cat 1",
+    "Don Pablo Dragon": "Premium",
+    "Sweet Doncella Blue": "Premium",
+    "Sweet Doncella Black": "Cat 1",
+    "Cherries": "STD"
+  },
+  "defects": ["Soft fruit", "Sensitive", "Odd taste", "Decay", "Mould", "Internal breakdown", "Crushed", "Cracked berries", "Open wounds", "Pitting severe", "Dehydration", "Bruises", "Chilling injuries", "Skin defects", "Dry wounds", "Stemless", "Misshape", "Insect injuries", "Pitting slight mod", "Lizard skin", "Dry stem", "Undersize", "Under colour"],
+  "quality": ["Skin defects", "Dry wounds", "Stemless", "Misshape", "Lizard skin", "Undersize", "Under colour"],
+  "condition": ["Decay", "Mould", "Internal breakdown", "Crushed", "Cracked berries", "Open wounds", "Pitting severe", "Dehydration", "Bruises", "Chilling injuries", "Insect injuries", "Pitting slight mod", "Dry stem"],
+  "tolerances": {
+    "Soft fruit": [4, 6, 8],
+    "Sensitive": [20, 24, 26],
+    "Decay": [0, 0, 0],
+    "Mould": [0, 0, 0],
+    "Internal breakdown": [0, 0, 0],
+    "Crushed": [2, 4, 4],
+    "Cracked berries": [4, 6, 8],
+    "Open wounds": [2, 4, 4],
+    "Pitting severe": [4, 6, 8],
+    "Dehydration": [2, 4, 4],
+    "Bruises": [8, 10, 12],
+    "Chilling injuries": [2, 4, 4],
+    "Skin defects": [6, 8, 8],
+    "Dry wounds": [4, 6, 6],
+    "Stemless": [8, 10, 12],
+    "Misshape": [4, 6, 8],
+    "Insect injuries": [0, 0, 0],
+    "Pitting slight mod": [10, 12, 14],
+    "Lizard skin": [6, 6, 6],
+    "Dry stem": [2, 4, 6],
+    "Undersize": [6, 6, 6],
+    "Under colour": [6, 6, 6],
+    "Sum quality": [12, 14, 16],
+    "Sum cond": [14, 16, 20]
+  },
+  "comments": {"1": "Does not comply with the packed category, due to the presence of ", "2": "Partially complies with the packed category, due to the presence of ", "3": "Complies with the packed category"}
+ }
+]

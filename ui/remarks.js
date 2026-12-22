@@ -15,9 +15,10 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
           <button class="btn btn-small" data-a="clear" hidden>Clear</button></div></div>
       <div class="rm-paste" id="rm-paste" tabindex="0"></div>
     </section>
+    <section class="card" id="rm-marks" hidden></section>
     <section class="card" id="rm-work" hidden></section>
   </div>`;
-  const pasteEl = el.querySelector('#rm-paste'), workEl = el.querySelector('#rm-work'), sourceEl = el.querySelector('#rm-source');
+  const pasteEl = el.querySelector('#rm-paste'), workEl = el.querySelector('#rm-work'), marksEl = el.querySelector('#rm-marks'), sourceEl = el.querySelector('#rm-source');
 
   // ---------------------------------------------------------------- pasting
   function gridFrom(html, text) {
@@ -132,6 +133,25 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     drawPaste(true); drawWork(); refresh();
   });
 
+  // ---------------------------------------------------------------- marks per box (Reina Sur cherries)
+  function drawMarks() {
+    const m = S.report && S.out && S.out.marks;
+    marksEl.hidden = !m;
+    if (!m) { marksEl.innerHTML = ''; return; }
+    const old = marksEl.querySelector('.rm-scroll'), left = old ? old.scrollLeft : 0;
+    const isSum = i => i >= m.names.length - m.sums.length;
+    const head = m.names.map((n, i) => `<th class="rm-mark-head${isSum(i) ? ' rm-mark-sum' : ''}"><span>${esc(n)}</span></th>`).join('');
+    const body = m.rows.map((r, b) => `<tr><td class="rm-n">${b + 1}</td><td>${esc(r.variety)}</td><td>${esc(r.brand)}</td>
+      <td class="${r.known ? 'rm-calc' : 'rm-mark-1'}" title="${r.known ? 'The tolerances used for this box, from its brand' : 'This brand isn\'t in the tolerances: check it'}">${esc(r.level)}${r.known ? '' : ' · check brand'}</td>
+      ${r.marks.map((v, i) => `<td class="rm-mark rm-mark-${v}${isSum(i) ? ' rm-mark-sum' : ''}" title="${esc(`${m.names[i]}: ${r.details[i]}`)}">${v}</td>`).join('')}</tr>`).join('');
+    marksEl.innerHTML = `<div class="card-head"><div class="card-title">Marks — ${esc(m.client)}, ${esc(m.template)}</div>
+        <button class="btn btn-small" data-a="copy-marks" title="Brand type and marks of every box, to paste in Excel">Copy marks</button></div>
+      ${m.notes.length ? `<div class="banner warn" style="margin:12px 16px 0">${m.notes.map(esc).join('<br>')}</div>` : ''}
+      <div class="muted small" style="padding:10px 16px 8px">3 complies · 2 partially complies · 1 does not comply. Point at a mark to see its % and tolerance.</div>
+      <div class="rm-scroll rm-marks"><table class="rm-grid"><tr><th class="rm-n">#</th><th>Variety</th><th>Brand</th><th>Brand type</th>${head}</tr>${body}</table></div>`;
+    marksEl.querySelector('.rm-scroll').scrollLeft = left;
+  }
+
   // ---------------------------------------------------------------- the remark
   async function loadTemplate() {
     const t = await call('remarks', 'template', S.client, S.product);
@@ -177,7 +197,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
           <div class="rm-phrases">${phrases || '<span class="muted small">No phrases yet: add them with Edit phrases (templates key).</span>'}</div>
         </div>
         <div class="rm-two">
-          <div class="rm-col"><div class="rm-col-head"><div class="label-up">One line per box (template, empty = none)</div></div>
+          <div class="rm-col"><div class="rm-col-head"><div class="label-up" id="rm-box-label">One line per box (template, empty = none)</div></div>
             <textarea class="field rm-text rm-short" id="rm-box" spellcheck="false">${esc(S.box)}</textarea>
             <div class="rm-phs">${boxHolders}</div></div>
           <div class="rm-col"><div class="rm-col-head"><div class="label-up">Box remarks</div><button class="btn btn-small" data-a="copy-boxes" hidden>Copy all</button></div>
@@ -193,20 +213,24 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
 
   // the Quality / Condition group of a defect (Camposol's remark): '–', 'Q' or 'C' on its chip
   const GROUP_TAG = { quality: 'Q', condition: 'C', '': '–' };
-  const groupOf = name => ((S.state && S.state.groups) || {})[name.toLowerCase()] || '';
+  // (with marks, the tolerances say it: those tags can't be changed)
+  const fixedGroup = name => (S.out && S.out.marks && S.out.marks.groups[name.toLowerCase()]) || '';
+  const groupOf = name => fixedGroup(name) || ((S.state && S.state.groups) || {})[name.toLowerCase()] || '';
   const groupTag = name => `<span class="rm-group rm-group-${groupOf(name) || 'none'}" data-group="${esc(name)}"
-      title="Group: ${groupOf(name) || 'none'} (click to change)">${GROUP_TAG[groupOf(name)]}</span>`;
+      title="Group: ${groupOf(name) || 'none'} (${fixedGroup(name) ? 'from the client\'s tolerances' : 'click to change'})">${GROUP_TAG[groupOf(name)]}</span>`;
 
   function drawOut() {
     markChips();
+    el.querySelectorAll('[data-group]').forEach(t => { t.outerHTML = groupTag(t.dataset.group); });
     const out = S.out;
     const outEl = el.querySelector('#rm-out');
     if (!outEl) return;
     outEl.textContent = out ? out.text : '';
     el.querySelector('#rm-unknown').textContent = out && out.unknown.length ? `Not filled (unknown placeholder): ${out.unknown.join(', ')}` : '';
-    const lines = out ? out.boxes : [];
+    const lines = out ? out.boxes : [], marked = out && out.marks ? out.marks.rows : null;
+    el.querySelector('#rm-box-label').textContent = marked ? 'Added after each box\'s comment (template, empty = nothing)' : 'One line per box (template, empty = none)';
     el.querySelector('#rm-lines').innerHTML = lines.length ? lines.map((l, i) => `<div class="rm-line"><span class="rm-n mono">${i + 1}</span>
-      <span class="selectable rm-line-text">${esc(l)}</span><button class="btn btn-small" data-a="copy-line" data-i="${i}">Copy</button></div>`).join('')
+      ${marked ? `<span class="rm-mark-tag rm-mark-${marked[i].lowest}" title="The box's lowest mark">${marked[i].lowest}</span>` : ''}<span class="selectable rm-line-text">${esc(l)}</span><button class="btn btn-small" data-a="copy-line" data-i="${i}">Copy</button></div>`).join('')
       : '<div class="muted small" style="padding:8px 0">No box lines for this template.</div>';
     el.querySelector('[data-a=copy-boxes]').hidden = !lines.length;
     el.querySelector('#rm-note').textContent = S.note;
@@ -222,6 +246,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
       const before = JSON.stringify(S.out && S.out.categories);
       S.out = await call('remarks', 'render', S.client, S.product, S.remark, S.box, [...S.chosen]);
       drawOut();
+      drawMarks();
       if (JSON.stringify(S.out.categories) !== before) drawPaste(true);     // the boxes' categories changed
     }, 120);
   }
@@ -299,6 +324,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     const tag = e.target.closest('[data-group]');
     if (tag) {                                            // – -> Q -> C -> –
       e.preventDefault();                                 // (it's inside the defect's label: don't tick it)
+      if (fixedGroup(tag.dataset.group)) return;
       const next = { '': 'quality', quality: 'condition', condition: '' }[groupOf(tag.dataset.group)];
       S.state.groups = await call('remarks', 'set_group', tag.dataset.group, next);
       tag.outerHTML = groupTag(tag.dataset.group);
@@ -320,10 +346,12 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     const a = e.target.closest('[data-a]');
     if (!a) { if (e.target.closest('#rm-paste') && !e.target.closest('input')) pasteEl.focus(); return; }
     const act = a.dataset.a;
-    if (act === 'clear') { S.report = null; S.out = null; call('remarks', 'clear'); drawPaste(); drawWork(); pasteEl.focus(); }
+    if (act === 'clear') { S.report = null; S.out = null; call('remarks', 'clear'); drawPaste(); drawMarks(); drawWork(); pasteEl.focus(); }
     else if (act === 'copy') copy(S.out ? S.out.text : '', a);
     else if (act === 'copy-line') copy(S.out.boxes[+a.dataset.i], a);
     else if (act === 'copy-boxes') copy(S.out.boxes.join('\n'), a);
+    else if (act === 'copy-marks') copy([['Variety', 'Brand', 'Brand type', ...S.out.marks.names],
+      ...S.out.marks.rows.map(r => [r.variety, r.brand, r.level + (r.known ? '' : ' (check brand)'), ...r.marks])].map(row => row.join('\t')).join('\n'), a);
     else if (act === 'copy-cats') copy(S.out.categories.map(row => row.join('\t')).join('\n'), a);
     else if (act === 'reset') { await loadTemplate(); S.note = ''; drawWork(); refresh(); }
     else if (act === 'save') save();

@@ -11,12 +11,13 @@ service account (tools/lock_remarks.py makes it). Without it, edits are only for
 """
 import json
 import os
+import re
 import threading
 import time
 import urllib.request
 from pathlib import Path
 
-from remarks import headers, render, report as R
+from remarks import headers, marks, render, report as R
 
 from .common import SETTINGS, load_settings, remember
 from .locked import unlock
@@ -46,13 +47,33 @@ def _read_json(path):
         return None
 
 
+BRAND_LABEL = re.compile(r"(?i)\[\s*brand\s*\]\s+labels?\b")
+OLDER = {"brands": {"text": "[brand] label", "help": "the brands with the word label"}}
+
+
+def _current(data):
+    """Templates saved before [brands] say '[brand] label' (never plural): they get [brands], whoever wrote them."""
+    if not data:
+        return data
+    new = lambda text: BRAND_LABEL.sub("[brands]", text or "")   # noqa: E731
+    for t in data.get("templates", []):
+        for k in ("remark", "box"):
+            if k in t:
+                t[k] = new(t[k])
+    if data.get("phrases"):
+        data["phrases"] = [new(p) for p in data["phrases"]]
+    data["custom"] = {k: {**c, "text": new(c.get("text"))} for k, c in data.get("custom", {}).items() if k not in OLDER}
+    return data
+
+
 class Api:
     def __init__(self, host):
         self._host = host
         self._report = None
+        self._mark_rules = marks.load()                  # clients with marks per box (Reina Sur cherries)
         self._lock = threading.Lock()
         built_in = _read_json(BUILT_IN) or {"templates": []}
-        cached = _read_json(CACHE)
+        cached = _current(_read_json(CACHE))
         self._shared = cached if cached and cached.get("templates") else None
         self._built_in = built_in
         self._status = "from this PC's last copy" if self._shared else "the app's own"
@@ -128,7 +149,7 @@ class Api:
                 data = None
         if data and data.get("templates"):
             with self._lock:
-                self._shared = data
+                self._shared = _current(data)
                 self._status = "shared"
             try:
                 CACHE.parent.mkdir(parents=True, exist_ok=True)
@@ -191,10 +212,18 @@ class Api:
 
     def render(self, client, product, remark, box, chosen):
         if not self._report:
-            return {"text": "", "boxes": [], "unknown": [], "values": {}, "categories": []}
+            return {"text": "", "boxes": [], "unknown": [], "values": {}, "categories": [], "marks": None}
         t = render.pick(self._templates, client, product)
-        return render.render(t, self._report, remark, box, set(chosen) if chosen is not None else None, self._custom(),
-                             self._groups())
+        rules = marks.rules_for(self._mark_rules, client, product, self._report.template_name)
+        fixed = marks.groups_of(self._report, rules) if rules else {}       # quality / condition by the tolerances
+        out = render.render(t, self._report, remark, box, set(chosen) if chosen is not None else None, self._custom(),
+                            {**self._groups(), **fixed})
+        out["marks"] = None
+        if rules:
+            out["marks"] = {**marks.compute(self._report, rules), "groups": fixed}
+            comments = [r["comment"] for r in out["marks"]["rows"]]         # each box's line; the template's goes after
+            out["boxes"] = [f"{c}. {line}" for c, line in zip(comments, out["boxes"])] if out["boxes"] else comments
+        return out
 
     # ---------------------------------------------------------------- everyone's defaults (templates key)
     def _editor(self, key=None):
@@ -273,6 +302,7 @@ class Api:
             data = json.loads(json.dumps(self._shared or self._built_in))
         change(data)
         data["layouts"] = _merged(data.get("layouts", {}), load_settings().get("remark_layouts", {}))
+        data["custom"] = {**data.get("custom", {}), **OLDER}       # for the PCs whose app doesn't know [brands] yet
         data["saved"] = time.strftime("%Y-%m-%d %H:%M")
         data["by"] = os.environ.get("COMPUTERNAME", "")
         body = json.dumps(data, indent=1, ensure_ascii=False).encode("utf-8")
@@ -285,7 +315,7 @@ class Api:
         except Exception as e:
             return {"ok": False, "error": f"Couldn't save to Google Drive: {e}"}
         with self._lock:
-            self._shared, self._status = data, "shared"
+            self._shared, self._status = _current(data), "shared"
         try:
             CACHE.write_text(body.decode("utf-8"), encoding="utf-8")
         except OSError:

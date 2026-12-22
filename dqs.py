@@ -232,6 +232,8 @@ def self_check():
         r = report.read([[{"t": "Business partner:"}, {"t": "X"}], [{"t": n} for n in ("Product", "Variety", "Brand", "Packaging", "Bruises")],
                          [{"t": v} for v in ("Apples", "Gala", "B", "18 kg carton", "1.0%")]])
         render.render(render.pick([], "X", "Apples"), r)
+        from remarks import marks
+        marks.compute(r, marks.load()[0])
     except Exception as e:
         problems.append(f"remarks: {e}")
     try:

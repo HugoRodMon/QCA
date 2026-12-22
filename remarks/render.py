@@ -27,7 +27,8 @@ PLACEHOLDERS = {
     "origin": "origin",
     "variety": "varieties, joined ('Gala and Fuji')",
     "varieties": "the varieties with the word: 'Gala variety', 'Gala and Fuji varieties'",
-    "brand": "brands / labels",
+    "brand": "brands, joined ('Gato and Pomaire')",
+    "brands": "the brands with the word: 'Gato label', 'Gato and Pomaire labels'",
     "box weight": "declared box weight in kg ('18.0')",
     "package": "the pack as written ('12x125g'), or the box weight ('18.0 kg')",
     "packages": "every packaging, whole: '10.0 kg plastic boxes and 4.0 kg carton boxes'",
@@ -282,7 +283,9 @@ def _values(report, template, chosen=None):
     names = unique(report.column_values("Variety"))
     v["variety"] = joined(names)
     v["varieties"] = f"{joined(names)} {'variety' if len(names) == 1 else 'varieties'}" if names else ""
-    v["brand"] = joined(unique(report.column_values("Brand")))
+    names = unique(report.column_values("Brand"))
+    v["brand"] = joined(names)
+    v["brands"] = f"{joined(names)} {'label' if len(names) == 1 else 'labels'}" if names else ""
     kg = box_weight(report)
     v["box weight"] = f"{kg:.1f}" if kg is not None else ""
     v["package"] = package(report)
