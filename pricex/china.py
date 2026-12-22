@@ -327,8 +327,10 @@ def box_weight(token, sheet):
 # cherry varieties as the team misspells them -> as the China file writes them
 SPELLINGS = {"CHERRIES": {"SAN": "SANTINA", "SANTIN": "SANTINA", "SA NTINA": "SANTINA", "SNTINA": "SANTINA",
                           "SANTIMA": "SANTINA", "SANGINA": "SANTINA", "SWEETARYANA": "SWEET ARYANA",
-                          "SWEET ARYAN": "SWEET ARYANA", "ROYALRAINIER": "ROYAL RAINIER", "SANTIAN": "SANTINA", "SATINA": "SANTINA", "LAPIN": "LAPINS", "ROYALDAWN": "ROYAL DAWN",
-                          "ROYAL DAWM": "ROYAL DAWN", "ROYAL RANIER": "ROYAL RAINIER"}}
+                          "SWEET ARYAN": "SWEET ARYANA", "ROYALRAINIER": "ROYAL RAINIER", "SANTIAN": "SANTINA",
+                          "SATINA": "SANTINA", "LAPIN": "LAPINS", "ROYALDAWN": "ROYAL DAWN", "ROYAL DAWM": "ROYAL DAWN",
+                          "ROYAL RANIER": "ROYAL RAINIER", "WHITE GOLD": "WHITEGOLD", "SWEETHEART": "SWEET HEART",
+                          "SWEETHEARTS": "SWEET HEART", "SWH": "SWEET HEART", "SWT ARYANA": "SWEET ARYANA", "SWT CHERRIES": "SWEET CHERRIES",}}
 
 
 def read_general(parts, sheet, item, values, doubt):
@@ -431,13 +433,18 @@ def read_general(parts, sheet, item, values, doubt):
                 notes.append(f"variety {w} written as {right}")
                 words[i] = right
                 doubt.add("VARIETY")
+        if len(words) >= 2 and words[-1].upper() == "GOLD" and words[-2].upper() in known:
+            *before, variety, _ = words                          # 'DOLE/LAPINS/GOLD': the brand's Gold, a Lapins
+            words = [*before[:-1], f"{before[-1]} GOLD" if before else "GOLD", variety]
+            doubt.add("BRAND")
+            notes.append("GOLD after the variety: taken as part of the brand")
         if len(words) >= 3 and words[-1].upper() == words[-2].upper():
             words.pop()                                          # 'SANTINA/SANTINA': once
         if len(words) >= 3 and all(w.upper() in known for w in words[-2:]):
             words[-2:] = [" / ".join(words[-2:])]                # 'CUECA/SANTINA/LAPINS': two varieties in one box
             doubt.add("VARIETY")
             notes.append("two varieties in the line: both kept in VARIETY")
-        if (len(words) == 2 and not seller and volume is None and words[1].upper() not in known
+        if (len(words) == 2 and not seller and volume is None and words[1].upper() not in known | {"GOLD"}
                 and not difflib.get_close_matches(words[1].upper(), known, n=1, cutoff=0.8)):
             values["SELLER"] = seller = words.pop(0)             # 'YIJING/GRIN GROUP/2JD/...': no variety
             doubt.add("SELLER")
@@ -473,7 +480,8 @@ CONTAINER_NO = re.compile(r"(?i)[A-Z]{4}\d{6,7}")          # 'MSGU9305779': the 
 def is_variety(name, sheet):
     """A known variety of the sheet (as written, or as the team misspells it)."""
     known = set(VARIETIES.get(sheet, [])) | set(SPELLINGS.get(sheet, {}))
-    return name.strip().upper() in known
+    name = name.strip().upper()
+    return name in known or (sheet == "CHERRIES" and name == "GOLD")     # not in the list: brands end in GOLD too
 
 
 def split_names(text, sheet, brand=False):
@@ -820,37 +828,16 @@ def parse_line(line, state, share=True):
         if sheet == "CHERRIES" and not v.get("VARIETY"):
             row.red.add(column(headings, "VARIETY"))
         row.check |= {h for h in (column(headings, name) for name in box_doubt) if h in row.values}
-        white = sheet == "CHERRIES" and bool(re.search(WHITE_CHERRIES, f"{v.get('VARIETY', '')} {v.get('BRAND', '')}"))
         prices = {s: p for s, p in g["prices"].items() if not (s == "MIX" and sheet in DROP_MIX)}
         if not prices:
             continue                                  # only an 'all sizes' price, which this sheet doesn't keep
-        for s, price in prices.items():
-            h = size_column(headings, s, sheet, white)
-            if h:
-                row.values[h] = price
-                if s in SIZE_ALIASES.get(sheet, {}) and sheet == "CHERRIES":
-                    row.check.add(h)                  # SJD = 2JD, PD = 3JD: orange, to check
-                    note = f"{s} read as {SIZE_ALIASES[sheet][s]}"
-                    if note not in checks:
-                        checks.append(note)
-                if guessed or (sheet == "CHERRIES" and price * 3 < max(prices.values())):
-                    row.check.add(h)
-                    if not guessed:
-                        checks.append(f"{s} at {price} is far below the other prices: check it")
-            else:
-                what = "the price for every size" if s == "MIX" else f"size {s}"
-                msg = f"no column for {what} ({price}) in {sheet}: write it by hand"
-                if msg not in checks:
-                    checks.append(msg)
-        for s in g.get("unpriced", []):
-            h = size_column(headings, s, sheet, white)
-            if h and h not in row.values:
-                row.red.add(h)
-        for b, v in names:
+        for brand, variety in names:
             each = Row(sheet, values=dict(row.values), red=set(row.red), check=set(row.check), line=row.line)
-            for name, value in (("BRAND", b), ("VARIETY", v)):
+            for name, value in (("BRAND", brand), ("VARIETY", variety)):
                 if column(headings, name):
                     each.values[column(headings, name)] = value
+            white = sheet == "CHERRIES" and is_white(variety, brand)
+            place_prices(each, prices, g.get("unpriced", []), headings, white, guessed, checks)
             rows.append(each)
     if not rows:
         return [], None                               # nothing this sheet keeps: left out on purpose
@@ -1027,7 +1014,72 @@ CLASS_TWO = re.compile(r"(\d{1,3})B")         # stone fruit '20B': size 20, clas
 VARIETY_ITEMS = {"CLARISS": "NECTARINES", "LUCIANA": "NECTARINES"}
 
 
-WHITE_CHERRIES = r"(?i)rain|ranier|yellow|黄|白"     # Rainier, Royal Rainier...: their plain XL is XLL, not XLD
+# white cherries, by variety: they have no dark sizes (JD is J, XL and XLD are XLL...)
+WHITE_CHERRIES = (r"(?i)rain|ranier|yellow|黄|白|\bgold\b|\bwhite ?gold\b|\broyal ann\b|\bemperor francis\b|\bstardust\b"
+                  r"|\bsweet ann\b|\bearly robin\b|\bradiance pearl\b|\bberryessa\b|\bskylar rae\b")
+WHITE_BRANDS = r"(?i)rain|ranier|yellow|黄|白"            # said in the brand, when the variety isn't a known one
+LIGHT = {"XLD": "XLL", "LD": "LL", "JD": "J", "2JD": "2J", "3JD": "3J", "4JD": "4JL", "5JD": "5J"}
+
+
+def is_white(variety, brand=""):
+    if re.search(WHITE_CHERRIES, variety or ""):
+        return True
+    return not is_variety(variety or "", "CHERRIES") and bool(re.search(WHITE_BRANDS, brand or ""))
+
+
+def dark_size(size):
+    """'2JD', '9D', 'SJD' -> '2JD'; 'JDD' -> 'JDD'; None for a size that isn't dark."""
+    size = size.upper().strip()
+    size = SIZE_ALIASES["CHERRIES"].get(size, size)
+    m = re.fullmatch(r"(\d+(?:\.\d+)?)D", size)
+    size = CHERRY_ROWS.get(m[1], size) if m else size
+    return size if re.fullmatch(r"(?:\d?J|XL|L)DD?", size) else None
+
+
+def place_prices(row, prices, unpriced, headings, white, guessed, checks):
+    """Each size's price in its column of the row; what is to check goes to `checks`. A white cherry's dark sizes go
+    in their light column (orange), unless that size has its own price in the line or there is no such column."""
+    sheet = row.sheet
+
+    def say(msg):
+        if msg not in checks:
+            checks.append(msg)
+    own = {size_column(headings, s, sheet, white) for s in [*prices, *unpriced] if not (white and dark_size(s))}
+
+    def place(s):
+        """(column, moved or left for being dark in a white cherry)"""
+        h = size_column(headings, s, sheet, white)
+        dark = dark_size(s) if white else None
+        if not dark:
+            return h, False
+        light = size_column(headings, LIGHT[dark], sheet, white) if dark in LIGHT else None
+        if light and light not in own and light not in row.values:
+            say(f"white cherry: {s} saved as {LIGHT[dark]}")
+            return light, True
+        say(f"white cherry with {s}: " + (f"{LIGHT[dark]} has its own price too" if light else "no light column for it")
+            + ", left as it is")
+        return h, True
+
+    for s, price in prices.items():
+        h, dark = place(s)
+        if not h:
+            what = "the price for every size" if s == "MIX" else f"size {s}"
+            say(f"no column for {what} ({price}) in {sheet}: write it by hand")
+            continue
+        row.values[h] = price
+        if dark:
+            row.check.add(h)
+        if s in SIZE_ALIASES.get(sheet, {}) and sheet == "CHERRIES":
+            row.check.add(h)                          # SJD = 2JD, PD = 3JD: orange, to check
+            say(f"{s} read as {SIZE_ALIASES[sheet][s]}")
+        if guessed or (sheet == "CHERRIES" and price * 3 < max(prices.values())):
+            row.check.add(h)
+            if not guessed:
+                say(f"{s} at {price} is far below the other prices: check it")
+    for s in unpriced:
+        h, dark = place(s)
+        if h and h not in row.values:
+            row.red.add(h)
 
 
 def size_column(headings, size, sheet, white=False):

@@ -35,7 +35,8 @@ so each tab's rows can be pasted straight into the same tab.
 - **Tabs**: each line is `general ⇥ sizes and prices ⇥ comment`, as the team prepares it. A line with a tab missing
   is split by guessing and listed under "To check" (check the row); if its prices can't be found it isn't read and
   the list asks to add the tabs. Sizes typed under another column (`SIZE_ALIASES`): cherries JL/2JL/3JL → J/2J/3J
-  (the L is "light", 4J → 4JL), grapes 2J/JJ → SJ, stone fruit 2J → JJ and 3J → P, mandarins 1X → X and 1XX → 2X.
+  (the L is "light", 4J → 4JL), white cherries (`WHITE_CHERRIES`: Rainier, Gold, Royal Ann, Skylar Rae...) in dark
+  sizes → the light ones (JD → J, 4JD → 4JL, XLD → XLL, LD → LL, orange to check), grapes 2J/JJ → SJ, stone fruit 2J → JJ and 3J → P, mandarins 1X → X and 1XX → 2X.
   Any other size without a column is listed to write by hand. "One price for every size" (统价, 不分规格, all
   size, MIX) goes in N/S (or NS, S/N, Mix); stone fruit doesn't keep it, so those lines are left out.
   Imported blueberries with no country are PERU (Chinese ones, LAND, have none).
