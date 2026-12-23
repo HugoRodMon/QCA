@@ -145,7 +145,8 @@ is open.
   out from the defects (2nd cat / non standard / waste lists) and the grade (each box gets its worst defect's grade
   from the tolerance tables, the final grade is the average). The rules are in `remarks/data/templates.json`.
   The pasted table also shows each box's 1st cat / 2nd cat / Non standard / Waste (green, worked out from its
-  defects; into the report's own columns when it has them), and *Copy categories* copies them, one line per box.
+  defects) in pieces of fruit (of the box's count) and in % (into the report's own columns when it has them).
+  *Copy quantities* and *Copy %* copy each block, one line per box.
 - **Marks per box** (Reina Sur, "Cherries - Destination" template only): a table with each box's brand type (Premium,
   Cat 1 or STD: the tolerances used, from its brand) and a mark per defect plus Sum QC and Sum CD, ready to copy. The
   comment of each box comes in *Box remarks* (a box line template, if any, is added after it), and the Q / C tags of

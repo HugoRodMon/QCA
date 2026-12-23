@@ -11,7 +11,8 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
       <div class="muted small" id="rm-source"></div></header>
     <section class="card">
       <div class="card-head"><div class="card-title">Report</div>
-        <div style="display:flex;gap:6px"><button class="btn btn-small" data-a="copy-cats" hidden title="1st cat, 2nd cat, Non standard and Waste of every box, to paste in Excel or the website">Copy categories</button>
+        <div style="display:flex;gap:6px"><button class="btn btn-small" data-a="copy-qty" hidden title="1st cat, 2nd cat, Non standard and Waste of every box in pieces of fruit, to paste in Excel or the website">Copy quantities</button>
+        <button class="btn btn-small" data-a="copy-cats" hidden title="1st cat, 2nd cat, Non standard and Waste of every box in %, to paste in Excel or the website">Copy %</button>
           <button class="btn btn-small" data-a="clear" hidden>Clear</button></div></div>
       <div class="rm-paste" id="rm-paste" tabindex="0"></div>
     </section>
@@ -77,7 +78,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
 
   function drawPaste(keepScroll) {
     el.querySelector('[data-a=clear]').hidden = !S.report;
-    el.querySelector('[data-a=copy-cats]').hidden = true;
+    el.querySelector('[data-a=copy-cats]').hidden = el.querySelector('[data-a=copy-qty]').hidden = true;
     if (S.reading) { pasteEl.innerHTML = '<div class="rm-empty"><div class="rm-hint">Reading the report…</div></div>'; return; }
     const r = S.report;
     if (!r) {
@@ -91,22 +92,27 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
       ? `<div class="rm-fact"><div class="label-up">${esc(k)}</div><input class="rm-fact-edit" data-fact="${esc(k)}" value="${esc(r.summary[k] || '')}"
           placeholder="—" title="Click to correct it (for this report only)"></div>`
       : `<div class="rm-fact"><div class="label-up">${esc(k)}</div><div class="ellipsis">${esc(r.summary[k] || '—')}</div></div>`).join('');
-    // every name can be corrected (the website cuts long ones short); a missing one is yellow
-    const head = r.columns.map((c, i) => c
-      ? `<th><input class="rm-head" data-col="${i}" value="${esc(c)}" title="Click to correct the name (it's remembered for this website template)"></th>`
-      : `<th class="rm-unknown"><input class="field" data-col="${i}" placeholder="name?" title="This column's name was a picture that couldn't be read: type it"></th>`).join('');
     // templates that split the defects into categories (Fresh Pride): each box's 1st cat to Waste, worked out
-    // from its defects. Into the report's own columns when it has them, else as columns at the end.
+    // from its defects, in pieces and in %. The % go into the report's own columns when it has them, with the
+    // pieces just before; else all go at the end.
     const cats = S.out && S.out.categories && S.out.categories.length === r.boxes.length ? S.out.categories : null;
     const catAt = CATS.map(name => r.columns.findIndex(c => (c || '').trim().toLowerCase() === name.toLowerCase()));
+    const qtyAt = Math.min(...catAt.map(i => i < 0 ? r.columns.length : i));
     const extra = cats ? CATS.filter((_, k) => catAt[k] < 0) : [];
     const calc = v => `<td class="rm-calc" title="Worked out from the box's defects (the template's categories)">${esc(v)}%</td>`;
-    const headExtra = extra.map(n => `<th class="rm-calc">${esc(n)}</th>`).join('');
+    const qtyHead = cats ? CATS.map(n => `<th class="rm-calc">${esc(n)} qty</th>`).join('') : '';
+    const qty = b => cats ? S.out.quantities[b].map(v => `<td class="rm-calc" title="${v ? 'Pieces of fruit: the box\'s % of its count' : 'This box has no count'}">${esc(v || '—')}</td>`).join('') : '';
+    // every name can be corrected (the website cuts long ones short); a missing one is yellow
+    const head = r.columns.map((c, i) => (i === qtyAt ? qtyHead : '') + (c
+      ? `<th><input class="rm-head" data-col="${i}" value="${esc(c)}" title="Click to correct the name (it's remembered for this website template)"></th>`
+      : `<th class="rm-unknown"><input class="field" data-col="${i}" placeholder="name?" title="This column's name was a picture that couldn't be read: type it"></th>`)).join('') + (qtyAt === r.columns.length ? qtyHead : '');
+    const headExtra = extra.map(n => `<th class="rm-calc">${esc(n)} %</th>`).join('');
     const body = r.boxes.map((row, b) => `<tr><td class="rm-n">${b + 1}</td>${row.map((v, i) => {
       const k = cats ? catAt.indexOf(i) : -1;
-      return k >= 0 ? calc(cats[b][k]) : `<td>${esc(v)}</td>`;
-    }).join('')}${cats ? CATS.map((n, k) => catAt[k] < 0 ? calc(cats[b][k]) : '').join('') : ''}</tr>`).join('');
+      return (i === qtyAt ? qty(b) : '') + (k >= 0 ? calc(cats[b][k]) : `<td>${esc(v)}</td>`);
+    }).join('')}${qtyAt === r.columns.length ? qty(b) : ''}${cats ? CATS.map((n, k) => catAt[k] < 0 ? calc(cats[b][k]) : '').join('') : ''}</tr>`).join('');
     el.querySelector('[data-a=copy-cats]').hidden = !cats;
+    el.querySelector('[data-a=copy-qty]').hidden = !cats || !S.out.quantities.some(q => q[0]);
     const old = pasteEl.querySelector('.rm-scroll');
     const keep = old && keepScroll ? [old.scrollLeft, old.scrollTop] : null;
     pasteEl.innerHTML = `${r.problems.length ? `<div class="banner warn" style="margin:12px 16px 0">${r.problems.map(esc).join('<br>')}</div>` : ''}
@@ -243,11 +249,12 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     clearTimeout(timer);
     timer = setTimeout(async () => {
       if (!S.report) return;
-      const before = JSON.stringify(S.out && S.out.categories);
+      const boxCats = () => JSON.stringify(S.out && [S.out.categories, S.out.quantities]);
+      const before = boxCats();
       S.out = await call('remarks', 'render', S.client, S.product, S.remark, S.box, [...S.chosen]);
       drawOut();
       drawMarks();
-      if (JSON.stringify(S.out.categories) !== before) drawPaste(true);     // the boxes' categories changed
+      if (boxCats() !== before) drawPaste(true);     // the boxes' categories changed
     }, 120);
   }
 
@@ -352,6 +359,7 @@ dqs.addView('remarks', { code: 'RM', icon: dqs.icons.draft, title: 'Draft', sub:
     else if (act === 'copy-boxes') copy(S.out.boxes.join('\n'), a);
     else if (act === 'copy-marks') copy([['Variety', 'Brand', 'Brand type', ...S.out.marks.names],
       ...S.out.marks.rows.map(r => [r.variety, r.brand, r.level + (r.known ? '' : ' (check brand)'), ...r.marks])].map(row => row.join('\t')).join('\n'), a);
+    else if (act === 'copy-qty') copy(S.out.quantities.map(row => row.join('\t')).join('\n'), a);
     else if (act === 'copy-cats') copy(S.out.categories.map(row => row.join('\t')).join('\n'), a);
     else if (act === 'reset') { await loadTemplate(); S.note = ''; drawWork(); refresh(); }
     else if (act === 'save') save();

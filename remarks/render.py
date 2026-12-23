@@ -176,6 +176,21 @@ def box_categories(report, template):
     return out
 
 
+def box_quantities(report, template):
+    """The same in pieces of fruit: each box's % of its Count, whole numbers. 1st cat is what's left of the count, so
+    the four always add up to it. A box without a (numeric) count gives None."""
+    out = []
+    for box, sums in zip(report.boxes, box_categories(report, template)):
+        m = re.fullmatch(r"\s*(\d+)(?:[.,]0+)?\s*", str(box.get("Count") or ""))
+        count = int(m[1]) if m else 0
+        if not count:
+            out.append(None)
+            continue
+        q = {k: int(number(sums[k] * count / 100, 0)) for k in CATEGORIES[1:]}
+        out.append({"1st cat": count - sum(q.values()), **q})
+    return out
+
+
 def categories(report, template):
     """Average 1st cat / 2nd cat / non standard / waste %. With the template's defect -> category list they're
     worked out from the defects (as Fresh Pride's sheet does); without it, the report's own columns are used."""
@@ -366,7 +381,8 @@ def render(template, report, remark=None, box=None, chosen=None, custom=None, gr
             lines.append(line)
             unknown += [m for m in missing if m not in unknown]
     cats = [[re.sub(r"\.0$", "", number(b[k])) for k in CATEGORIES] for b in box_categories(report, template)]
-    return {"text": text, "boxes": lines, "unknown": unknown, "values": v, "categories": cats}
+    pieces = [[str(q[k]) if q else "" for k in CATEGORIES] for q in box_quantities(report, template)]
+    return {"text": text, "boxes": lines, "unknown": unknown, "values": v, "categories": cats, "quantities": pieces}
 
 
 def pick(templates, client, product):

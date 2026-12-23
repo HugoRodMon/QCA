@@ -212,7 +212,7 @@ class Api:
 
     def render(self, client, product, remark, box, chosen):
         if not self._report:
-            return {"text": "", "boxes": [], "unknown": [], "values": {}, "categories": [], "marks": None}
+            return {"text": "", "boxes": [], "unknown": [], "values": {}, "categories": [], "quantities": [], "marks": None}
         t = render.pick(self._templates, client, product)
         rules = marks.rules_for(self._mark_rules, client, product, self._report.template_name)
         fixed = marks.groups_of(self._report, rules) if rules else {}       # quality / condition by the tolerances
