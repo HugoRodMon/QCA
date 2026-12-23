@@ -26,6 +26,7 @@ class Recipe:
     flip_v: bool = False
     ratio: object = None          # width / height, or None
     anchor: object = "Center"     # which part stays when cutting: a name, or (x, y) from 0 to 1 (moved by hand)
+    zoom: float = 1.0             # 2 = half as wide and half as high a part of the picture, in the same shape
     size: object = None           # (width, height), or None
     fit: str = "Cut to fill"      # how a picture goes into `size`
     brightness: float = 1.0       # 1 = no change
@@ -54,6 +55,19 @@ def cut_to_ratio(img, ratio, anchor="Center"):
     return img.crop((0, top, w, top + new_h))
 
 
+def zoom_in(img, zoom, anchor="Center"):
+    """Keep a smaller part of the picture, in the same shape."""
+    w, h = img.size
+    new_w, new_h = _zoomed(w, h, zoom)
+    ax, ay = anchor_xy(anchor)
+    left, top = round((w - new_w) * ax), round((h - new_h) * ay)
+    return img.crop((left, top, left + new_w, top + new_h))
+
+
+def _zoomed(w, h, zoom):
+    return max(1, round(w / zoom)), max(1, round(h / zoom))
+
+
 def apply(img, recipe):
     """The picture with the recipe applied. Phone pictures are first turned the way they were taken."""
     img = ImageOps.exif_transpose(img)
@@ -71,6 +85,8 @@ def apply(img, recipe):
         img = img.rotate(-angle, resample=Image.Resampling.BICUBIC, expand=True, fillcolor=_white(img))
     if recipe.ratio:
         img = cut_to_ratio(img, recipe.ratio, recipe.anchor)
+    if recipe.zoom > 1:
+        img = zoom_in(img, recipe.zoom, recipe.anchor)
     if recipe.size:
         img = _to_size(img, recipe.size, recipe.fit, recipe.anchor)
     for enhancer, amount in ((ImageEnhance.Brightness, recipe.brightness), (ImageEnhance.Contrast, recipe.contrast),
@@ -93,7 +109,7 @@ def _to_size(img, size, fit, anchor):
         canvas = Image.new(img.mode, size, _white(img))
         canvas.paste(inner, ((size[0] - inner.width) // 2, (size[1] - inner.height) // 2))
         return canvas
-    return ImageOps.fit(img, size, resample, centering=anchor_xy(anchor))
+    return ImageOps.fit(img, size, resample, centering=anchor_xy(anchor)) # type: ignore[arg-type]
 
 
 def result_size(size, recipe):
@@ -108,13 +124,16 @@ def result_size(size, recipe):
                 round(abs(w * math.sin(rad)) + abs(h * math.cos(rad))))
     if recipe.ratio:
         w, h = (max(1, round(h * recipe.ratio)), h) if w / h > recipe.ratio else (w, max(1, round(w / recipe.ratio)))
+    if recipe.zoom > 1:
+        w, h = _zoomed(w, h, recipe.zoom)
     return recipe.size or (w, h)
 
 
 def cut_room(size, recipe):
     """How much is cut away, as (x, y) parts of what stays: 0.5 = half as much again is outside the cut.
-    Lets the preview turn a drag into a new position. Both cuts (shape and size) use the same position."""
-    w, h = result_size(size, replace(recipe, ratio=None, size=None))
+    Lets the preview turn a drag into a new position. Every cut (shape, zoom, size) uses the same position, so with a
+    zoom z the whole picture is z times as big against what stays: (1 + room) * z - 1. This is the room without zoom."""
+    w, h = result_size(size, replace(recipe, ratio=None, size=None, zoom=1.0))
     kept_w, kept_h = w, h
     for ratio in (recipe.ratio, recipe.size[0] / recipe.size[1] if recipe.size and recipe.fit == "Cut to fill" else None):
         if ratio:
@@ -123,6 +142,15 @@ def cut_room(size, recipe):
             else:
                 kept_h = kept_w / ratio
     return max(0.0, (w - kept_w) / kept_w), max(0.0, (h - kept_h) / kept_h)
+
+
+def inner_part(size, recipe):
+    """The part (x, y, from 0 to 1) of the result the picture takes: less than 1 only between white borders."""
+    if not recipe.size or recipe.fit != "Fit inside":
+        return 1.0, 1.0
+    w, h = result_size(size, replace(recipe, size=None))
+    shape, wanted = w / h, recipe.size[0] / recipe.size[1]
+    return min(1.0, shape / wanted), min(1.0, wanted / shape)
 
 
 def output_path(source, out_dir, suffix, extension):
@@ -149,9 +177,10 @@ def save(img, path, quality=92):
     img.save(path, **options)
 
 
-def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, quality=92, progress=None, positions=None):
+def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, quality=92, progress=None, positions=None,
+                  zooms=None):
     """Edit every file. One bad picture doesn't stop the rest. Returns (saved paths, [(file, error)]).
-    positions: {file: (x, y)} for the pictures whose cut was moved by hand."""
+    positions: {file: (x, y)} for the pictures whose cut was moved by hand; zooms: {file: 1.5} for the zoomed ones."""
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     saved, failed = [], []
     for i, f in enumerate(files):
@@ -160,7 +189,8 @@ def process_batch(files, out_dir, recipe, suffix="_edited", extension=None, qual
         try:
             with Image.open(f) as img:
                 position = (positions or {}).get(str(f))
-                result = apply(img, replace(recipe, anchor=position) if position else recipe)
+                own = replace(recipe, anchor=position or recipe.anchor, zoom=(zooms or {}).get(str(f), recipe.zoom))
+                result = apply(img, own)
                 target = output_path(f, out_dir, suffix, extension or _same_format(f, result))
                 save(result, target, quality)
             saved.append(target)

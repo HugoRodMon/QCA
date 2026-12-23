@@ -6,7 +6,11 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     files: [], selected: null, original: false, recipe: { ...DEFAULTS }, format: 'Same as original', quality: 92, suffix: '_edited', out: '',
     options: null, saving: false, progress: { i: 0, n: 0, name: '' }, message: null, sizes: '',
     positions: {},          // path -> [x, y]: the cut of that picture, moved by hand in the preview
-    room: [0, 0], anchor: [0.5, 0.5],     // of the selected picture: how much is cut away, and where the cut is
+    zooms: {},              // path -> 1.5: that picture zoomed inside its shape
+    auto: new Set(),        // pictures whose position only comes from zooming: at 100% they go back to "Keep"
+    // of the selected picture: how much is cut away without zoom, where the cut is, the part of the preview it takes
+    shown: null,            // the picture the preview is really showing
+    room: [0, 0], anchor: [0.5, 0.5], inner: [1, 1],
   };
 
   el.innerHTML = `<div class="tool">
@@ -45,7 +49,8 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
         <div class="row"><button class="btn" data-a="flip" data-k="flip_h">Mirror</button><button class="btn" data-a="flip" data-k="flip_v">Upside down</button></div></div>
       <div class="section"><div class="section-title">Cut to a shape</div>
         <div class="chips" id="ie-ratios"></div>
-        <div class="prop"><div class="muted">Keep</div>${select('anchor', o.anchors, 'Center')}</div></div>
+        <div class="prop"><div class="muted">Keep</div>${select('anchor', o.anchors, 'Center').replace('</select>', '<option value="Custom" hidden>Custom</option></select>')}</div>
+        <div class="slider" title="Only for the selected picture. Also with the mouse wheel, over the preview."><div class="slider-top"><div>Zoom <span class="muted">· this picture</span></div><div class="mono" data-value="zoom">100%</div></div><input type="range" min="100" max="${o.max_zoom * 100}" value="100" data-input="zoom"></div></div>
       <div class="section"><div class="section-title">Resolution</div>
         <div class="prop"><div class="muted">Size</div>${select('resolution', o.resolutions, 'Keep')}</div>
         <div class="prop" id="ie-custom" hidden><div class="muted">W × H</div><div class="custom-size"><input class="field" data-input="custom_w" inputmode="numeric" spellcheck="false"><span class="muted">×</span><input class="field" data-input="custom_h" inputmode="numeric" spellcheck="false"></div></div>
@@ -78,17 +83,30 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     }
     for (const key of ['brightness', 'contrast', 'saturation', 'sharpness']) inspector.querySelector(`[data-value=${key}]`).textContent = `${r[key]}%`;
     inspector.querySelector('[data-value=quality]').textContent = S.quality;
+    syncZoom();
     for (const button of inspector.querySelectorAll('[data-a=flip]')) button.classList.toggle('on', !!r[button.dataset.k]);
     inspector.querySelector('#ie-custom').hidden = r.resolution !== 'Custom';
     drawRatios();
   }
 
+  /** What belongs to the selected picture: its zoom, and "Keep" (Custom when it was placed by hand). */
+  function syncZoom() {
+    const input = inspector.querySelector('[data-input=zoom]');
+    if (!input) return;
+    inspector.querySelector('[data-input=anchor]').value = S.positions[S.selected] ? 'Custom' : S.recipe.anchor;
+    const percent = Math.round(zoomOf(S.selected) * 100);
+    input.disabled = !S.selected || S.original;
+    input.value = percent;
+    inspector.querySelector('[data-value=zoom]').textContent = `${percent}%`;
+  }
+
   // ---------------------------------------------------------------- list and bottom bar
+  const byHand = path => [S.positions[path] && !S.auto.has(path) ? 'moved' : '', S.zooms[path] ? `zoom ${Math.round(S.zooms[path] * 100)}%` : ''].filter(Boolean).join(' · ');
   function drawList() {
     const top = listEl.scrollTop;
     listEl.innerHTML = S.files.map((f, i) => `<div class="list-row${f.path === S.selected ? ' on' : ''}" data-pick="${i}" title="${esc(f.path)}">
       ${f.thumb ? `<img class="thumb" width="44" height="33" src="${f.thumb}" alt="">` : '<div class="thumb" style="width:44px;height:33px"></div>'}
-      <div class="list-text"><div class="small ellipsis">${esc(f.name)}</div><div class="mono muted" style="font-size:11px">${f.error ? 'can\'t open' : f.w ? `${f.w} × ${f.h}` : ''}${S.positions[f.path] ? ' · <span class="ie-moved">moved</span>' : ''}</div></div>
+      <div class="list-text"><div class="small ellipsis">${esc(f.name)}</div><div class="mono muted" style="font-size:11px">${f.error ? 'can\'t open' : f.w ? `${f.w} × ${f.h}` : ''}${byHand(f.path) ? ` · <span class="ie-moved">${byHand(f.path)}</span>` : ''}</div></div>
       <div class="x" data-a="remove" data-i="${i}">×</div></div>`).join('');
     listEl.scrollTop = top;
     const n = S.files.length;
@@ -114,11 +132,11 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
   }
 
   // ---------------------------------------------------------------- preview: one request at a time, always the latest edits
-  let timer = null, busy = false, again = false;
+  let timer = null, busy = false, again = false, quick = false;      // quick: while moving or zooming, sharp once it stops
 
   function schedule() {
     clearTimeout(timer);
-    timer = setTimeout(refresh, 80);            // wait for the slider to pause
+    timer = setTimeout(() => { quick = false; refresh(); }, 80);            // wait for the slider to pause
   }
 
   async function refresh() {
@@ -131,9 +149,10 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
       return;
     }
     busy = true;
+    const path = S.selected;
     const scale = window.devicePixelRatio || 1;
-    const result = await call('image', 'preview', S.selected, { ...S.recipe, position: S.positions[S.selected] || null }, S.original,
-      Math.round((previewEl.clientWidth - 48) * scale), Math.round((previewEl.clientHeight - 48) * scale));
+    const result = await call('image', 'preview', path, { ...S.recipe, position: S.positions[S.selected] || null, zoom: zoomOf(S.selected) }, S.original,
+      Math.round((previewEl.clientWidth - 48) * scale), Math.round((previewEl.clientHeight - 48) * scale), quick);
     busy = false;
     if (result.error) {
       imgEl.hidden = true;
@@ -147,8 +166,10 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
       emptyEl.hidden = true;
       const [ow, oh] = result.original, [rw, rh] = result.result;
       sizesEl.textContent = `${ow} × ${oh}  →  ${rw} × ${rh}`;
+      S.shown = path;
       S.room = result.room;
-      if (!dragging) S.anchor = result.anchor;
+      S.inner = result.inner;
+      S.anchor = result.anchor;
     }
     drawPos();
     if (again) { again = false; refresh(); }
@@ -157,15 +178,72 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
   new ResizeObserver(() => { if (S.selected) schedule(); }).observe(previewEl);
 
   // ---------------------------------------------------------------- moving the cut of one picture by hand
-  const movable = () => !!S.selected && !S.original && !imgEl.hidden && (S.room[0] > 0.001 || S.room[1] > 0.001);
+  const zoomOf = path => S.zooms[path] || 1;
+  const anchorNow = () => S.positions[S.selected] || S.anchor;          // (S.anchor may be of an older preview)
+  const roomAt = zoom => S.room.map(r => (1 + r) * zoom - 1);
+  const roomNow = () => roomAt(zoomOf(S.selected));
+  const editable = () => !!S.selected && S.shown === S.selected && !S.original && !imgEl.hidden;
+  const movable = () => editable() && roomNow().some(r => r > 0.001);
+  const clamp = (v, low = 0, high = 1) => Math.min(high, Math.max(low, v));
+
+  function place(xy) {
+    S.positions[S.selected] = xy.map(v => Math.round(clamp(v) * 1e5) / 1e5);
+  }
+
+  let listTimer = null;
+  function live() {                          // the latest position at once, and a sharp preview when it stops
+    quick = true;
+    refresh();
+    clearTimeout(timer);
+    timer = setTimeout(() => { quick = false; refresh(); }, 220);
+    clearTimeout(listTimer);                 // (its own timer: a new preview size restarts the other)
+    listTimer = setTimeout(drawList, 220);
+  }
+
+  /** Zoom the selected picture. With `at` (the pointer, 0 to 1) that point of the preview stays where it is; without
+   *  it (the slider), the picture stays on its "Keep" side, or on its centre when it was placed by hand. */
+  function zoomTo(zoom, at) {
+    const path = S.selected, before = roomNow(), anchor = anchorNow();
+    zoom = clamp(Math.round(zoom * 100) / 100, 1, S.options.max_zoom);
+    if (zoom === zoomOf(path)) return;
+    const after = roomAt(zoom);
+    if (zoom === 1) delete S.zooms[path]; else S.zooms[path] = zoom;
+    if (zoom === 1 && S.auto.has(path)) forget(path);
+    else if (at || S.positions[path]) {
+      if (!S.positions[path]) S.auto.add(path);
+      at = at || [0.5, 0.5];
+      place(after.map((room, i) => room > 0.001 ? ((before[i] * anchor[i] + at[i]) * (1 + room) / (1 + before[i]) - at[i]) / room : anchor[i]));
+    }
+    syncZoom();
+    drawPos();
+    live();
+  }
+
+  function forget(path) {
+    delete S.positions[path];
+    delete S.zooms[path];
+    S.auto.delete(path);
+  }
+
+  previewEl.addEventListener('wheel', e => {
+    if (!editable() || dragging) return;
+    e.preventDefault();
+    const box = imgEl.getBoundingClientRect();
+    const at = [(e.clientX - box.left) / box.width, (e.clientY - box.top) / box.height]
+      .map((v, i) => clamp((v - 0.5) / S.inner[i] + 0.5));
+    // by at least 1%, so slow wheels and touchpads always move it
+    const now = zoomOf(S.selected), wanted = now * Math.exp(-clamp(e.deltaY * (e.deltaMode ? 33 : 1), -200, 200) * 0.001);
+    if (e.deltaY) zoomTo(e.deltaY < 0 ? Math.max(wanted, now + 0.01) : Math.min(wanted, now - 0.01), at);
+  }, { passive: false });
 
   function drawPos() {
     const can = movable();
     imgEl.classList.toggle('ie-movable', can);
-    if (!can) { posEl.innerHTML = ''; return; }
-    posEl.innerHTML = S.positions[S.selected]
-      ? 'Moved by hand · <span class="link" data-a="unmove">Back to “Keep”</span>'
-      : `Drag the picture to move what's kept ${S.room[0] > 0.001 ? '↔' : '↕'}`;
+    if (!editable()) { posEl.innerHTML = ''; return; }
+    const done = byHand(S.selected);
+    posEl.innerHTML = done
+      ? `${done[0].toUpperCase() + done.slice(1)}${can && !done.startsWith('moved') ? ' · drag to move' : ''} · <span class="link" data-a="unmove">Reset this picture</span>`
+      : `Mouse wheel to zoom${can ? ` · drag to move ${S.room[0] > 0.001 ? '↔' : '↕'}` : ''}`;
   }
 
   let dragging = null;
@@ -173,18 +251,20 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
   imgEl.addEventListener('pointerdown', e => {
     if (!movable() || e.button !== 0) return;
     imgEl.setPointerCapture(e.pointerId);
-    dragging = { x: e.clientX, y: e.clientY, anchor: [...S.anchor], w: imgEl.clientWidth, h: imgEl.clientHeight };
+    dragging = { x: e.clientX, y: e.clientY, anchor: [...anchorNow()], room: roomNow(), w: imgEl.clientWidth * S.inner[0], h: imgEl.clientHeight * S.inner[1] };
     imgEl.classList.add('ie-dragging');
   });
   imgEl.addEventListener('pointermove', e => {
     if (!dragging) return;
-    const d = dragging, clamp = v => Math.min(1, Math.max(0, v));
+    const d = dragging;
+    if (e.clientX === d.x && e.clientY === d.y && !d.moved) return;      // only a click
+    d.moved = true;
     // dragging the picture right shows more of its left side: the cut moves left
-    const x = S.room[0] > 0.001 ? clamp(d.anchor[0] - (e.clientX - d.x) / (S.room[0] * d.w)) : d.anchor[0];
-    const y = S.room[1] > 0.001 ? clamp(d.anchor[1] - (e.clientY - d.y) / (S.room[1] * d.h)) : d.anchor[1];
-    S.positions[S.selected] = [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000];
-    S.anchor = S.positions[S.selected];
-    refresh();                               // one request at a time: always the latest position
+    const by = [(e.clientX - d.x) / d.w, (e.clientY - d.y) / d.h];
+    place(d.anchor.map((a, i) => d.room[i] > 0.001 ? a - by[i] / d.room[i] : a));
+    S.auto.delete(S.selected);
+    syncZoom();
+    live();
   });
   const stop = () => {
     if (!dragging) return;
@@ -202,16 +282,17 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     const files = await call('image', 'add', paths, S.files.map(f => f.path));
     S.files.push(...files);
     S.message = null;
-    if (!S.selected && S.files.length) { S.selected = S.files[0].path; schedule(); }
+    if (!S.selected && S.files.length) { S.selected = S.files[0].path; syncZoom(); schedule(); }
     drawList();
     drawBottom();
   }
 
   function remove(i) {
     const [gone] = S.files.splice(i, 1);
-    delete S.positions[gone.path];
+    forget(gone.path);
     if (gone.path === S.selected) {
       S.selected = S.files.length ? S.files[Math.min(i, S.files.length - 1)].path : null;
+      syncZoom();
       schedule();
     }
     drawList();
@@ -236,10 +317,16 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     const key = e.target.dataset.input;
     if (!key) return;
     const value = e.target.value;
+    if (key === 'zoom') { if (editable()) zoomTo(+value / 100); return; }
     if (key === 'format') { S.format = value; drawBottom(); }
     else if (key === 'quality') S.quality = +value;
     else if (key === 'suffix') { S.suffix = value; drawBottom(); }
     else {
+      if (key === 'anchor' && S.selected) {              // "Keep" also takes back the picture placed by hand
+        delete S.positions[S.selected];
+        S.auto.delete(S.selected);
+        drawList();
+      }
       S.recipe[key] = ['brightness', 'contrast', 'saturation', 'sharpness'].includes(key) ? +value : value;
       schedule();
     }
@@ -258,16 +345,17 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     const target = e.target.closest('[data-a]');
     if (!target) {
       const row = e.target.closest('[data-pick]');
-      if (row) { S.selected = S.files[+row.dataset.pick].path; drawList(); schedule(); }
+      if (row) { S.selected = S.files[+row.dataset.pick].path; syncZoom(); drawList(); schedule(); }
       return;
     }
     const act = target.dataset.a;
     if (act === 'add') add(await call('image', 'choose'));
     else if (act === 'remove') remove(+target.dataset.i);
-    else if (act === 'clear') { S.files = []; S.positions = {}; S.selected = null; S.message = null; drawList(); drawBottom(); schedule(); }
-    else if (act === 'unmove') { delete S.positions[S.selected]; drawList(); schedule(); }
+    else if (act === 'clear') { S.files = []; S.positions = {}; S.zooms = {}; S.auto.clear(); S.selected = null; S.message = null; syncZoom(); drawList(); drawBottom(); schedule(); }
+    else if (act === 'unmove') { forget(S.selected); syncZoom(); drawList(); schedule(); }
     else if (act === 'edited' || act === 'original') {
       S.original = act === 'original';
+      syncZoom();
       el.querySelector('[data-a=edited]').classList.toggle('on', !S.original);
       el.querySelector('[data-a=original]').classList.toggle('on', S.original);
       schedule();
@@ -287,6 +375,8 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
     } else if (act === 'reset') {
       S.recipe = { ...DEFAULTS, fit: S.options.fits[0] };
       S.positions = {};
+      S.zooms = {};
+      S.auto.clear();
       drawList();
       syncInspector();
       schedule();
@@ -302,7 +392,7 @@ dqs.addView('image', { code: 'IE', icon: dqs.icons.pixie, title: 'Pixie', sub: '
       S.message = null;
       S.progress = { i: 0, n: S.files.length, name: S.files[0].name };
       drawBottom();
-      call('image', 'save', S.files.map(f => f.path), S.out, S.recipe, S.suffix, S.format, S.quality, S.positions);
+      call('image', 'save', S.files.map(f => f.path), S.out, S.recipe, S.suffix, S.format, S.quality, S.positions, S.zooms);
     } else if (act === 'convert') {
       if (!S.files.length || S.saving) return;
       S.saving = true;
