@@ -68,7 +68,7 @@ so each tab's rows can be pasted straight into the same tab.
 - **Brands, varieties and `&`** (cherries): a line needs a brand and a variety; without one it's left out and listed
   (`1C/GOLDEN WHEEL/2.5KG/JD/70-75`; MIX is no variety). The market's own prices are left out without a word:
   lines with a variety but no brand, seller or volume, and those under `大行情集中开价`, `参考价格`, `价格区间`.
-  `ROYAL DAWN&SANTINA`, `SANTINA&LORENZ` (two varieties) and `DRAGON&SAN CLEMENTE` (two brands) give a row each
+  `ROYAL DAWN&SANTINA`, `SANTINA&LORENZ`, `SANTINA/KORDIA` (two varieties) and `DRAGON&SAN CLEMENTE` (two brands) give a row each
   (`C&L` stays one: names of 3 letters or more are split); a variety written twice (`SANTINA/SANTINA`) is kept
   once. `SAN`, `SANTIN`, `SNTINA`, `SANTIMA`... are SANTINA (orange, with a note). No weight and no `2IN1`: 2.5 kg carton (orange); no
   volume: one container, 20 pallets (orange), sold out or not. `&` before a box after sizes is a new offer

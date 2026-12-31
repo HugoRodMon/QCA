@@ -453,10 +453,11 @@ def read_general(parts, sheet, item, values, doubt):
             notes.append("GOLD after the variety: taken as part of the brand")
         if len(words) >= 3 and words[-1].upper() == words[-2].upper():
             words.pop()                                          # 'SANTINA/SANTINA': once
-        if len(words) >= 3 and all(w.upper() in known for w in words[-2:]):
-            words[-2:] = [" / ".join(words[-2:])]                # 'CUECA/SANTINA/LAPINS': two varieties in one box
-            doubt.add("VARIETY")
-            notes.append("two varieties in the line: both kept in VARIETY")
+        first = len(words)
+        while first > 1 and words[first - 1].upper() in known:
+            first -= 1
+        if len(words) - first >= 2:                              # 'CUECA/SANTINA/LAPINS': as 'SANTINA&LAPINS', a row each
+            words[first:] = ["&".join(words[first:])]
         if (len(words) == 2 and not seller and volume is None and words[1].upper() not in known | {"GOLD"}
                 and not difflib.get_close_matches(words[1].upper(), known, n=1, cutoff=0.8)):
             values["SELLER"] = seller = words.pop(0)             # 'YIJING/GRIN GROUP/2JD/...': no variety
@@ -530,7 +531,11 @@ def prices_start(parts, sheet):
     rx = re.compile(rf"^(?:{_size_rx(sheet)}|{MIX})\s*(?:[#/+]?\s*{RANGE})?[一-鿿]*$", re.I)
     for i, p in enumerate(parts):
         p = re.sub(r"(?i)\ball sizes?\b", "MIX", p)
-        first = re.split(r"[,\s&]|-(?=\d?[JXL])", re.sub(NOISE, "", p.strip()))[0].upper()
+        text = re.sub(NOISE, "", p.strip())
+        first = re.split(r"[,\s&]|-(?=\d?[JXL])", text)[0].upper()
+        brand = re.match(r"([A-Z]&)([A-Z][A-Z ]*)", text, re.I)
+        if brand and not re.fullmatch(_size_rx(sheet), brand[2], re.I) and not is_variety(brand[2], sheet):
+            continue                              # 'J&M', 'J&R PRODUCE': a brand, not the size J
         if i >= 1 and first and rx.match(first) and not re.fullmatch(r"\d?IN1|\d+(?:\.\d+)?(?:KG|G)", first):
             return i
         if (i >= 1 and sheet not in ("CHERRIES", "BLUEBERRY") and box_weight(parts[i - 1].strip(), sheet)
