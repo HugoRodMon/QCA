@@ -172,6 +172,17 @@ def normalise(text):
     return re.sub(r"[  ]+", " ", text.translate(table)).strip()
 
 
+SIZE_SIGNS = re.compile(rf"(?i)(?<![A-Z\d])({SIZES['CHERRIES']})\s*[#+]+(?![A-Z])")
+
+
+LOST_SIGN = re.compile(r"(?i)(?<![\d.*])22\.5(?=\s*KG)")        # '22.5KG': 2*2.5KG, its sign lost on the way
+
+
+def plain_sizes(text, sheet):
+    """Cherries: 'JD#/80', 'J+/90', 'XLD#70' -> the size is just its letters. (Elsewhere '18+', '56#' are sizes.)"""
+    return SIZE_SIGNS.sub(r"\1", text) if sheet == "CHERRIES" else text
+
+
 def tidy_line(line, sheet):
     """A normalised line with the slips of typing put right -> (line, what was moved, so it gets checked).
     Weights: '2X2.5KG' -> '2*2.5KG', '2.5K' / '2.5KH' -> '2.5KG', '2N1' -> '2IN1', 'RAINIER4.6KG2IN1' apart.
@@ -181,6 +192,7 @@ def tidy_line(line, sheet):
     if sheet != "CHERRIES":
         return line, []
     moved = []
+    line = plain_sizes(line, sheet)
 
     def fix(rx, to, what):
         nonlocal line
@@ -191,6 +203,7 @@ def tidy_line(line, sheet):
 
     size = r"(?:\d?J{1,2}[DL]{0,2}|X?L{1,2}D{0,2})"
     fix(r"(\dK)\s*\t+\s*G\s*/", r"\1G\t", "a tab was inside the weight")
+    line = LOST_SIGN.sub("2*2.5", line)
     fix(rf"/([2-6])\s*\t+\s*/?(?=J[DL]{{0,2}}\s*[/#]?\s*\d)", r"/\t\1", "a tab was inside a size")
     fix(r"/(\d?J|XL|L)\s*\t+\s*D(?=\s*[/#]?\s*\d)", r"/\t\1D", "a tab was inside a size")
     fix(rf"(\t.*{size}\s*/)\s*\t+\s*(\d{{2,4}})(?![\dA-Z.-]),?", r"\1\2\t", "a tab was between a size and its price")
@@ -516,6 +529,7 @@ def prices_start(parts, sheet):
     """Where the sizes and prices start among a line's '/' parts (for a line without its tabs), or None."""
     rx = re.compile(rf"^(?:{_size_rx(sheet)}|{MIX})\s*(?:[#/+]?\s*{RANGE})?[一-鿿]*$", re.I)
     for i, p in enumerate(parts):
+        p = re.sub(r"(?i)\ball sizes?\b", "MIX", p)
         first = re.split(r"[,\s&]|-(?=\d?[JXL])", re.sub(NOISE, "", p.strip()))[0].upper()
         if i >= 1 and first and rx.match(first) and not re.fullmatch(r"\d?IN1|\d+(?:\.\d+)?(?:KG|G)", first):
             return i
@@ -541,6 +555,8 @@ def read_prices(text, sheet):
                                       for n in range(int(m[1] or 1), int(m[3]) + 1)) + "/", t)
     t = re.sub(r"(?:(?<![A-Z])(?:MIX|ALL ?SIZES?)|不分规格|统价|统果|通货)\s*/?\s*", " MIX ", t)     # '统价50', 'MIX/50'
     if sheet == "CHERRIES":
+        t = re.sub(rf"。(?=\s*(?:{size_rx}))", ",", t)                                     # '2JD开210。XLD开150'
+        t = re.sub(rf"(?<![A-Z\d])({size_rx})开(?=\d{{2}})", r"\1/", t)                   # 'JD开125': opened at 125
         # '220-200.3JD/250': a dot after a price, before a size, separates them (it isn't 200.3)
         t = re.sub(r"(\d{2,})\.(?=\d?J{1,2}D{0,2}\b|\d?J{1,2}D{0,2}/|X?L{1,2}D{0,2}\b|XL)", r"\1/", t)
     # '2J&2JD/260': sizes joined with & share the price that follows ('&' marks the size that joins)
@@ -609,7 +625,7 @@ def read_prices(text, sheet):
             if w:                                         # a second weight: another row ('4KG ... /10KG ...')
                 if groups[-1]["prices"]:
                     groups.append({"weight": None, "in_one": 1, "prices": {}})
-                groups[-1]["weight"], groups[-1]["in_one"] = w
+                groups[-1]["weight"], groups[-1]["in_one"] = w[0], max(w[1], groups[-1]["in_one"])
                 continue
             if re.fullmatch(r"\dIN1", e):
                 groups[-1]["in_one"] = int(e[0])
@@ -619,6 +635,12 @@ def read_prices(text, sheet):
                 joined += 1
             m = element.match(e)
             size, price, tail = m["size"], m["price"], m["tail"].strip()
+            if (size and not price and re.fullmatch(r"[一-鿿]+[^A-Z\d]*", tail) and sheet == "CHERRIES"
+                    and size not in groups[-1]["prices"]):
+                pending.append(size)                      # '3J/3JD/4JD大部分未定价', '2JD基本清': a size with no price
+                comment.append(tail)
+                after_word = True
+                continue
             if size and not price and tail:               # 'MOVE', 'LEFT': words, not a size
                 size = None
                 price, tail = None, e
@@ -786,7 +808,9 @@ def parse_line(line, state, share=True):
     rows, headings = [], SHEETS[sheet]
     for g in groups:
         weight = g["weight"] if g["weight"] is not None else box["weight"]
-        in_one = max(g["in_one"], box["in_one"])
+        # '2IN1/5KG/2JD/160,2.5KG/2JD/85': the second weight is another box, not the 2 in 1
+        other = g["weight"] is not None and box["weight"] is not None
+        in_one = g["in_one"] if other else max(g["in_one"], box["in_one"])
         red = set()
         if weight is None and in_one == 2 and item == "CHERRIES":
             weight = 5                                # '2IN1' alone: two 2.5 kg boxes
@@ -847,14 +871,19 @@ def parse_line(line, state, share=True):
 def split_offers(line, sheet):
     """'4C/KING FISHER/SANTINA/5KG/XLD/70 & BEAR/SANTINA/2IN1/5KG/JD/150' -> the offers in a line without tabs,
     at each '&' that comes after a price ('C&L', 'SANTINA&SWEET ARYANA', 'XLL&XLD/100' stay as they are)."""
-    text = normalise(line)
-    if "&" not in text or "\t" in text:
+    text = plain_sizes(normalise(line), sheet)
+    if "\t" in text or not re.search(r"[&,]", text):
         return [text]
     size = _size_rx(sheet)
     priced = re.compile(rf"(?:{size}|{MIX})\s*[/#]?\s*\d{{2,}}", re.I)
     pieces, start = [], 0
-    for m in re.finditer(r"\s*&\s*", text):
+    for m in re.finditer(r"\s*[&,]\s*", text):
         before, after = text[start:m.start()], text[m.end():].lstrip("/ ")
+        if m[0].strip() == ",":                       # 'SANTINA/2.5KG/2JD/85,LAPINS/2.5KG/3JD/120': another offer
+            names = [x.strip() for x in after.split("/")[:2]]
+            if not (sheet == "CHERRIES" and len(names) == 2 and priced.search(before)
+                    and any(is_variety(x, sheet) for x in names)):
+                continue
         boxed = any(box_weight(x.strip(), sheet) or re.fullmatch(r"(?i)\dI?N1", x.strip())
                     for x in before.split("/")[1:])
         if not after:
@@ -907,7 +936,8 @@ def parse_offers(line, state):
     read_general(list(general0), sheet, state.get("item"), v0, set())
     brand, variety = v0.get("BRAND", ""), v0.get("VARIETY", "")
     box0 = [x for x in general0 if is_box(x, sheet)]
-    checks = [c for c in (why or []) if first_rows or "no price" not in c]
+    # an offer without a price ('RAINIER/2IN1/4KG/代卖 & LAPINS/...') has nothing to check
+    checks = [c for c in (why or []) if first_rows or ("no price" not in c and says_a_price(pieces[0]))]
     by_piece = [first_rows]
     own_volumes = False                               # '&1P/DELECTA/...': that offer says its own volume
     for piece in pieces[1:]:
@@ -922,8 +952,10 @@ def parse_offers(line, state):
             names = [brand, variety]
         elif len(names) == 1:
             names = [brand, names[0]] if is_variety(names[0], sheet) else [names[0], variety]
+        if v0.get("EXPORTER") and names[0] == brand and len([n for n in names if n]) == 2:
+            names.insert(0, v0["EXPORTER"])           # 'TIGER(PRIZE)/SANTINA/... & LAPINS/...': Prize's too
         more, why = parse_line("/".join([lead] + [n for n in names if n] + boxes + rest), state, share=own_volumes)
-        if not more and why and not any("no price" in w for w in why):
+        if not more and why and says_a_price(piece) and not any("no price" in w for w in why):
             checks.append(f"'{piece}' not read: {'; '.join(why)}")
         checks += [c for c in (why or []) if more and c not in checks]
         by_piece.append(more or [])
@@ -933,6 +965,9 @@ def parse_offers(line, state):
     seller, sold, vol = (column(headings, n) for n in ("SELLER", "SOLD VOLUME", "VOLUME"))
     who = v0.get("SELLER") or state.get("seller")
     comment = next((r.values.get(sold) for r in reversed(rows) if r.values.get(sold)), None)
+    if not comment and not by_piece[-1]:              # '...JD/65 & POMAIRE/LAPINS/JD/2JD未定价,清': the last one has no
+        words = read_prices("/".join(offer_parts(pieces[-1], sheet)[1]), sheet)[1]      # price, but says how it sold
+        comment = "，".join(w for w in words if "定价" not in w and re.search(r"[一-鿿]", w)) or None
     total = v0.get("VOLUME")
     guessed = total is None
     if guessed:
@@ -1140,6 +1175,13 @@ def join_lines(lines):
             before, was = out[-1]
             out[-1] = (before.rstrip(" ,，/") + " " + line.strip(), was or colour)
             continue
+        if out and re.search(r"[/／]$", out[-1][0].strip()):      # '寰果链/1C/DONPABLO/LAPINS/' and 'SANTINA/2.5KG/JD/60':
+            before, was = out[-1]                         # one offer, cut in two lines
+            start, first = normalise(before), re.split(r"[/&]", normalise(line))[0]
+            if (re.match(rf"(?:[^/]{{1,30}}/)?\s*{NUMBER}\s*[PC板柜]\s*/", start, re.I) and not says_a_price(start)
+                    and (is_variety(first, "CHERRIES") or is_box(first, "CHERRIES"))):
+                out[-1] = (before.strip() + line.strip(), was or colour)
+                continue
         out.append((line, colour))
     return out
 
@@ -1169,10 +1211,20 @@ def same_offer(a, b):
     is the same, and the sellers are the same or one of them doesn't say it."""
     if a.sheet != b.sheet:
         return False
-    seller, sold = column(SHEETS[a.sheet], "SELLER"), column(SHEETS[a.sheet], "SOLD VOLUME")
-    rest = lambda r: {h: v for h, v in r.values.items() if h not in (seller, sold)}
+    seller, sold, brand, exporter = (column(SHEETS[a.sheet], n) for n in ("SELLER", "SOLD VOLUME", "BRAND", "EXPORTER"))
+    rest = lambda r: {h: v for h, v in r.values.items() if h not in (seller, sold, brand, exporter)}
+    names = lambda r: (r.values.get(brand), r.values.get(exporter))
     sa, sb = a.values.get(seller), b.values.get(seller)
-    return rest(a) == rest(b) and (sa == sb or not sa or not sb)
+    if rest(a) != rest(b) or not (sa == sb or not sa or not sb):
+        return False
+    # the English summary (no sellers) writes some brands its way: 'EXPA' for 'EXPA健怡果', 'PRIMOREGOLD', 'DDC(OX)'
+    return names(a) == names(b) or bool(sa) != bool(sb) and brand_key(*names(a)) == brand_key(*names(b)) != set()
+
+
+def brand_key(*names):
+    """The Latin names in a brand and its exporter, without spaces or order: '水果码头&OX', 'DDC' -> {OX, DDC}."""
+    found = {re.sub(r"[^A-Z0-9]", "", x) for n in names for x in re.split(r"[&()/]|[一-鿿]+", (n or "").upper())}
+    return {x for x in found if re.search(r"[A-Z]", x)}
 
 
 def extract_lines(lines, year=None, plain=False):
@@ -1180,6 +1232,7 @@ def extract_lines(lines, year=None, plain=False):
     offers under them; each offer becomes its rows. plain: WeChat's text as it comes (no tabs to expect)."""
     year = year or date.today().year
     report, state = Report(), {"plain": plain}
+    repeats = 0
     seen = {}                                         # the same report pasted twice: its lines -> their rows
     for raw, highlight in lines:
         line = raw.strip()
@@ -1188,12 +1241,16 @@ def extract_lines(lines, year=None, plain=False):
         if is_price_line(line):
             if REFERENCE.match(normalise(line)):
                 continue                              # 'Normal: SANTINA/2IN1/JD140-160': the market's range
-            key = (normalise(line), *(str(state.get(k)) for k in ("date", "region", "item", "transport", "new")))
+            key = (normalise(line), *(str(state.get(k)) for k in ("date", "region", "item", "transport", "new", "seller")))
             if key in seen:
                 for row in seen[key]:
                     row.highlight = row.highlight or highlight
                 continue                              # the very same line again (forwarded twice): once
             rows, checks = parse_offers(line, state)
+            if LOST_SIGN.search(line) and any(r.sheet == "CHERRIES" for r in rows):
+                checks = (checks or []) + ["22.5KG taken as 2*2.5KG (5 kg, 2 in 1)"]
+                for r in rows:
+                    r.check.add(column(SHEETS[r.sheet], "WEIGHT"))
             seen[key] = rows or []
             shown = line.replace("\t", " ⇥ ")
             if checks is None:
@@ -1226,7 +1283,7 @@ def extract_lines(lines, year=None, plain=False):
                 report.rows.append(row)
                 kept += 1
             if not kept:
-                report.notes.append((shown, "the same offer is already there: kept once"))
+                repeats += 1
             elif checks:
                 report.notes.append((shown, "; ".join(checks)))
         else:
@@ -1239,6 +1296,9 @@ def extract_lines(lines, year=None, plain=False):
             elif state.get("item") and (m := SELLER_HEADING.match(text)) and not re.search(NOT_SELLER, m[1]):
                 state["seller"] = m[1]                # '电白燕2C': the seller of the offers below it
                 state.pop("reference", None)
+    if repeats:                                       # nothing to do about them: said once, not line by line
+        report.notes.append((f"{repeats} repeated line{'s' if repeats > 1 else ''}",
+                             "the same offers were already there (another group, or the English summary): kept once"))
     return report
 
 

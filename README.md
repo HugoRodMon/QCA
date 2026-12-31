@@ -58,6 +58,10 @@ so each tab's rows can be pasted straight into the same tab.
   a count after the seller is boxes (`佳果源/312/...`), and `WHITE NECTARINE` under a peach heading is NECTARINES
   (so are CLARISS and LUCIANA). A size with a B is class 2: `20B160` = size 20 at 160, CLASS `CLASS 2` (a row of its own if the
   line also has class 1 sizes). An `&` offer that says its own volume (`&1P/DELECTA/...`) keeps it.
+  Cherries: `J+`, `JD#` are J, JD; `JD开125` (opened at 125) is JD at 125; `22.5KG` is `2*2.5KG` (orange); a line that
+  ends in `/` with its variety or box on the next one is joined to it; `,LAPINS/2.5KG/3JD/120` after a price is another
+  offer; the same line under two sellers is two offers. The English summary's repeats are found even when it writes the
+  brand its way (`EXPA` / `EXPA健怡果`), and all the repeats are one line in CHECK.
   Cherries: SJD is 2JD and PD is 3JD (orange); `2合1/5公斤` is 2IN1/5KG; an offer with no weight
   (`华东/RED PIG/SANTINA/2N1/2JD/190开`) is read too; the market's summaries (`好货二合一：...SJD220-230，PD290-300`,
   `Good quality: ...`) are left out with the price ranges. Counts like `整柜21C+散货136P=27.8C` are never a date.
